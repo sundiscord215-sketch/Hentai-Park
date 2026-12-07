@@ -1,0 +1,14 @@
+name: Android APK (custom)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/android-only.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    uses: ./.github/workflows/build.yml
+    with:
+      matrix: '{"include":[{"platform":"android","os":"ubuntu-24.04","arch":"arm64-armv7-x64"}]}'
+      release: false
+    secrets: inherit
