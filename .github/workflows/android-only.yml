@@ -6,9 +6,37 @@ on:
 permissions:
   contents: read
 jobs:
-  native:
-    uses: ./.github/workflows/build.yml
-    with:
-      matrix: '{"include":[{"platform":"android","os":"ubuntu-24.04","arch":"arm64-armv7-x64"}]}'
-      release: false
-    secrets: inherit
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    defaults:
+      run: {shell: bash}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: clients/web/.nvmrc
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17', cache: gradle}
+      - run: node tools/platform_build.mjs metadata
+      - name: Self-signed key
+        run: |
+          mkdir -p test/signing android
+          keytool -genkeypair -keystore "$PWD/test/signing/my.jks" -storepass mypass123 -keypass mypass123 -alias my -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=HentaiPark Custom"
+          printf 'storeFile=%s\nstorePassword=mypass123\nkeyAlias=my\nkeyPassword=mypass123\n' "$PWD/test/signing/my.jks" > android/key.properties
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '9.3.1'}
+      - name: Build Android
+        run: |
+          rustup target add aarch64-linux-android
+          sdk="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$sdk" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          npm install --global pnpm@10.33.2
+          pnpm --dir clients/web install --frozen-lockfile
+          gradle -p clients/android :app:assembleRelease -PparkAbis=arm64-v8a --max-workers=2 --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HentaiPark-custom-apk
+          path: clients/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
