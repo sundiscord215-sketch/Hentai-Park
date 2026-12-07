@@ -60,6 +60,91 @@ async fn tunnel(
     Ok(io)
 }
 
+
+/// 系统 DNS 失败或被污染（返回内网地址）时，改用 DNS-over-TLS 向公共解析器查询。
+async fn resolve(host: &str, port: u16, config: Arc<ClientConfig>) -> Result<Vec<SocketAddr>, Error> {
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return Ok(vec![SocketAddr::new(ip, port)]);
+    }
+    let system: Vec<SocketAddr> = match tokio::time::timeout(Duration::from_secs(4), lookup_host((host, port))).await {
+        Ok(Ok(found)) => found.collect(),
+        _ => Vec::new(),
+    };
+    if !system.is_empty() && system.iter().all(|a| public_address(a.ip())) {
+        return Ok(system);
+    }
+    for server in ["1.1.1.1", "8.8.8.8"] {
+        if let Ok(Ok(ips)) = tokio::time::timeout(Duration::from_secs(5), dot_query(host, server, config.clone())).await {
+            let found: Vec<SocketAddr> = ips.into_iter().map(|ip| SocketAddr::new(ip, port)).collect();
+            if !found.is_empty() {
+                return Ok(found);
+            }
+        }
+    }
+    if system.is_empty() { Err(Error::Network) } else { Ok(system) }
+}
+
+async fn dot_query(host: &str, server: &str, config: Arc<ClientConfig>) -> Result<Vec<IpAddr>, Error> {
+    let mut query = vec![0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
+    for label in host.trim_end_matches('.').split('.') {
+        if label.is_empty() || label.len() > 63 {
+            return Err(Error::Blocked);
+        }
+        query.push(label.len() as u8);
+        query.extend_from_slice(label.as_bytes());
+    }
+    query.extend_from_slice(&[0, 0, 1, 0, 1]);
+    let socket: Socket = Box::new(
+        TcpStream::connect((server, 853)).await.map_err(|_| Error::Network)?,
+    );
+    let mut io = tls(socket, server, config).await?;
+    let mut framed = (query.len() as u16).to_be_bytes().to_vec();
+    framed.extend_from_slice(&query);
+    io.write_all(&framed).await.map_err(|_| Error::Network)?;
+    let mut len = [0u8; 2];
+    io.read_exact(&mut len).await.map_err(|_| Error::Network)?;
+    let mut reply = vec![0u8; u16::from_be_bytes(len) as usize];
+    io.read_exact(&mut reply).await.map_err(|_| Error::Network)?;
+    parse_a_records(&reply).ok_or(Error::Network)
+}
+
+fn skip_name(buf: &[u8], mut at: usize) -> Option<usize> {
+    loop {
+        let len = *buf.get(at)? as usize;
+        if len == 0 {
+            return Some(at + 1);
+        }
+        if len & 0xC0 == 0xC0 {
+            return Some(at + 2);
+        }
+        at += 1 + len;
+    }
+}
+
+fn parse_a_records(buf: &[u8]) -> Option<Vec<IpAddr>> {
+    if buf.len() < 12 || buf[3] & 0x0F != 0 {
+        return None;
+    }
+    let questions = u16::from_be_bytes([buf[4], buf[5]]) as usize;
+    let answers = u16::from_be_bytes([buf[6], buf[7]]) as usize;
+    let mut at = 12;
+    for _ in 0..questions {
+        at = skip_name(buf, at)? + 4;
+    }
+    let mut out = Vec::new();
+    for _ in 0..answers {
+        at = skip_name(buf, at)?;
+        let kind = u16::from_be_bytes([*buf.get(at)?, *buf.get(at + 1)?]);
+        let size = u16::from_be_bytes([*buf.get(at + 8)?, *buf.get(at + 9)?]) as usize;
+        let data = buf.get(at + 10..at + 10 + size)?;
+        if kind == 1 && size == 4 {
+            out.push(IpAddr::from([data[0], data[1], data[2], data[3]]));
+        }
+        at += 10 + size;
+    }
+    Some(out)
+}
+
 pub(crate) enum AddressPolicy {
     AllPublic,
     PublicMedia,
@@ -98,10 +183,7 @@ pub(crate) async fn connect(
     let mut addresses = if let Some(ip) = pinned {
         vec![SocketAddr::new(ip, port)]
     } else {
-        lookup_host((host, port))
-            .await
-            .map_err(|_| Error::Network)?
-            .collect()
+        resolve(host, port, config.clone()).await?
     };
     match policy {
         AddressPolicy::PublicMedia => addresses.retain(|address| public_address(address.ip())),
@@ -140,4 +222,16 @@ pub(crate) async fn connect(
         }
     }
     Err(last)
+}
+
+#[cfg(test)]
+mod dns_tests {
+    use super::*;
+    #[test]
+    fn parses_a_record() {
+        let mut p = vec![0x12, 0x34, 0x81, 0x80, 0, 1, 0, 1, 0, 0, 0, 0];
+        p.extend_from_slice(&[7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0, 0, 1, 0, 1]);
+        p.extend_from_slice(&[0xC0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 34]);
+        assert_eq!(parse_a_records(&p).unwrap(), vec![IpAddr::from([93, 184, 216, 34])]);
+    }
 }
