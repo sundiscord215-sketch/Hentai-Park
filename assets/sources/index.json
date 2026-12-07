@@ -13,16 +13,6 @@
       "minAppVersion": "0.13.6"
     },
     {
-      "key": "jm",
-      "name": "禁漫天堂",
-      "version": "0.0.13",
-      "type": "comic",
-      "category": "doujin",
-      "file": "jm.js",
-      "description": "中文本子与韩漫资源丰富，支持连载分话、自动切换线路与图片还原",
-      "minAppVersion": "0.9.2"
-    },
-    {
       "key": "nhentai",
       "name": "nhentai",
       "version": "0.0.14",
@@ -33,26 +23,6 @@
       "minAppVersion": "0.10.5"
     },
     {
-      "key": "wnacg",
-      "name": "绅士漫画",
-      "version": "0.0.9",
-      "type": "comic",
-      "category": "doujin",
-      "file": "wnacg.js",
-      "description": "汉化漫画与图集，支持多话合集和自动切换线路",
-      "minAppVersion": "0.9.2"
-    },
-    {
-      "key": "pica",
-      "name": "哔咔漫画",
-      "version": "0.0.14",
-      "type": "comic",
-      "category": "doujin",
-      "file": "pica.js",
-      "description": "分区丰富的老牌漫画社区，支持多话连载（需要账号）",
-      "minAppVersion": "0.9.2"
-    },
-    {
       "key": "doujinlc",
       "name": "Doujin-LC",
       "version": "0.0.1",
@@ -60,6 +30,26 @@
       "category": "doujin",
       "file": "doujinlc.js",
       "description": "โดจินแปลไทย (doujin-lc.net)",
+      "minAppVersion": "0.9.2"
+    },
+    {
+      "key": "mikudoujin",
+      "name": "Miku-Doujin",
+      "version": "0.0.1",
+      "type": "comic",
+      "category": "doujin",
+      "file": "mikudoujin.js",
+      "description": "โดจินแปลไทย (miku-doujin.com)",
+      "minAppVersion": "0.9.2"
+    },
+    {
+      "key": "nekohentai",
+      "name": "Neko Hentai",
+      "version": "0.0.1",
+      "type": "comic",
+      "category": "doujin",
+      "file": "nekohentai.js",
+      "description": "โดจินแปลไทย (neko-hentai.net)",
       "minAppVersion": "0.9.2"
     },
     {
@@ -220,26 +210,6 @@
       "category": "other",
       "file": "mangadna.js",
       "description": "English manga and manhwa (mangadna.com)",
-      "minAppVersion": "0.9.2"
-    },
-    {
-      "key": "nekohentai",
-      "name": "Neko Hentai",
-      "version": "0.0.1",
-      "type": "comic",
-      "category": "doujin",
-      "file": "nekohentai.js",
-      "description": "โดจินแปลไทย (neko-hentai.net)",
-      "minAppVersion": "0.9.2"
-    },
-    {
-      "key": "mikudoujin",
-      "name": "Miku-Doujin",
-      "version": "0.0.1",
-      "type": "comic",
-      "category": "doujin",
-      "file": "mikudoujin.js",
-      "description": "โดจินแปลไทย (miku-doujin.com)",
       "minAppVersion": "0.9.2"
     }
   ]
