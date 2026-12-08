@@ -156,7 +156,17 @@ private class AndroidSourceBrowser(private val context: Context) : SourceBrowser
         }
     }
 
-    private fun fetch(entry: Entry, input: JSONObject, result: CompletableFuture<String>) {
+    private fun fetch(entry: Entry, input: JSONObject, result: CompletableFuture<String>, attempt: Int = 0) {
+        val probe = "(()=>{const t=(document.title||'').toLowerCase();return /just a moment|attention required|checking your browser|moment/.test(t)||!!document.querySelector('#challenge-form,#challenge-running,#cf-challenge-running,.cf-browser-verification')})()"
+        try {
+            entry.view.evaluateJavascript(probe) { flag ->
+                if (flag == "true" && attempt < 25) handler.postDelayed({ fetch(entry, input, result, attempt + 1) }, 1000)
+                else fetchNow(entry, input, result)
+            }
+        } catch (_: Exception) { fetchNow(entry, input, result) }
+    }
+
+    private fun fetchNow(entry: Entry, input: JSONObject, result: CompletableFuture<String>) {
         val script = """
             (() => {
               const p = JSON.parse(${JSONObject.quote(input.toString())});
