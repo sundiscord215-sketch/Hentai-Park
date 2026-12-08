@@ -12,7 +12,36 @@ pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 pub(crate) type Socket = Box<dyn Stream>;
 
+
+/// 首个 TLS 报文拆成两段发送，绕过按 SNI 单包匹配的干扰；其余数据原样透传。
+struct Split {
+    inner: Socket,
+    first: bool,
+}
+impl AsyncRead for Split {
+    fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+impl AsyncWrite for Split {
+    fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+        let limit = if self.first && buf.len() > 8 { 5 } else { buf.len() };
+        let result = std::pin::Pin::new(&mut self.inner).poll_write(cx, &buf[..limit]);
+        if matches!(result, std::task::Poll::Ready(Ok(_))) {
+            self.first = false;
+        }
+        result
+    }
+    fn poll_flush(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
 async fn tls(io: Socket, host: &str, config: Arc<ClientConfig>) -> Result<Socket, Error> {
+    let io: Socket = Box::new(Split { inner: io, first: true });
     let name = ServerName::try_from(host.to_owned()).map_err(|_| Error::Blocked)?;
     Ok(Box::new(
         TlsConnector::from(config)
@@ -204,6 +233,7 @@ pub(crate) async fn connect(
                 let stream = TcpStream::connect(address)
                     .await
                     .map_err(|_| Error::Network)?;
+                let _ = stream.set_nodelay(true);
                 if stream.peer_addr().map_err(|_| Error::Network)? != address {
                     return Err(Error::Blocked);
                 }
