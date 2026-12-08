@@ -254,6 +254,7 @@ internal fun SourceReadFailure(source:String,reason:String,prefs:ReaderPreferenc
         var error by remember { mutableStateOf<String?>(null) }
         Failure(reason,prefs::tr,retry)
         TextButton(onClick={network=true}){Text(prefs.tr("网络设置"))}
+        VerifyButton(source,retry)
         if(network) AlertDialog(onDismissRequest={if(!writing) network=false},title={Text(prefs.tr("网络设置"))},text={Column {
             NetworkSettingsFields(prefs,!writing,{error="代理地址格式无效，请填写主机:端口"}){write->
                 if(!writing) {
@@ -267,7 +268,9 @@ internal fun SourceReadFailure(source:String,reason:String,prefs:ReaderPreferenc
         return
     }
     if(reason!="这个站点需要登录后才能浏览"){
-        Failure(reason,prefs::tr,retry);return
+        Failure(reason,prefs::tr,retry)
+        VerifyButton(source,retry)
+        return
     }
     var login by remember {mutableStateOf(false)}
     Text(prefs.tr(reason))

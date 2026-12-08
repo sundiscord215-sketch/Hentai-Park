@@ -51,6 +51,12 @@ internal object AndroidSources {
     private var activeProxy: String? = null
 
     @Synchronized
+    fun verifyProfile(source: String): String? = browser?.verifyProfile(source)
+
+    @Synchronized
+    fun resetPage(source: String) { browser?.resetPage(source) }
+
+    @Synchronized
     fun get(context: Context, proxy: String): SourceService {
         if (activeProxy == proxy) service?.let { return it }
         val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
@@ -87,6 +93,15 @@ private class AndroidSourceBrowser(private val context: Context) : SourceBrowser
     private val entries = ConcurrentHashMap<String, Entry>()
     private data class Entry(val view: WebView, val profile: String, var origin: String? = null)
     private data class PageTask(val domains: org.json.JSONArray, val run: () -> Unit)
+
+    fun verifyProfile(source: String): String? {
+        val entry = entries[source] ?: create().also { entries[source] = it }
+        return entry.profile
+    }
+
+    fun resetPage(source: String) {
+        handler.post { entries[source]?.origin = null }
+    }
 
     override fun request(source: String, payload: String): String {
         val result = CompletableFuture<String>()
