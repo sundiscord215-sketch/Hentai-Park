@@ -2,7 +2,7 @@ name: Android APK (custom)
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/android-only.yml']
+    branches: [main]
 permissions:
   contents: write
 jobs:
