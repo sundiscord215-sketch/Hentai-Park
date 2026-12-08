@@ -56,6 +56,11 @@ internal object AndroidSources {
     @Synchronized
     fun resetPage(source: String) { browser?.resetPage(source) }
 
+    fun browserProbe(source: String, payload: String): String {
+        val current = synchronized(this) { browser } ?: return "no browser"
+        return current.request(source, payload)
+    }
+
     @Synchronized
     fun get(context: Context, proxy: String): SourceService {
         if (activeProxy == proxy) service?.let { return it }

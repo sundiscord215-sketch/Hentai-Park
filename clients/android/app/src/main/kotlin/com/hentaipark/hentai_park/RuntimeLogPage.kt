@@ -76,6 +76,19 @@ private suspend fun networkProbe(host: String): List<String> = withContext(Dispa
             } catch (e: Exception) { out += "tcp fail ${address.hostAddress} ${e.javaClass.simpleName} ${e.message?.take(80)}" }
         }
     } catch (e: Exception) { out += "dns fail ${e.javaClass.simpleName} ${e.message?.take(80)}" }
+    try {
+        val payload = org.json.JSONObject()
+            .put("url", "https://$host/?page=1").put("origin", "https://$host")
+            .put("domains", org.json.JSONArray().put(host)).put("method", "GET")
+            .put("headers", org.json.JSONObject()).put("timeoutMs", 20000).toString()
+        val raw = AndroidSources.browserProbe("mikudoujin", payload)
+        val json = org.json.JSONObject(raw)
+        if (json.has("error")) out += "browser error ${json.optString("error")}"
+        else {
+            val body = String(android.util.Base64.decode(json.optString("bodyBase64"), android.util.Base64.DEFAULT), Charsets.UTF_8)
+            out += "browser status ${json.optInt("status")} len ${body.length} " + body.replace(Regex("\\s+"), " ").take(120)
+        }
+    } catch (e: Exception) { out += "browser fail ${e.javaClass.simpleName} ${e.message?.take(80)}" }
     out
 }
 
