@@ -39,6 +39,7 @@ private suspend fun diagnosticReport(context: Context, redacted: Boolean): Strin
     return buildString {
         appendLine(if (redacted) "Android" else "Android API ${Build.VERSION.SDK_INT}")
         for (line in recent) appendLine(line)
+        for (line in networkProbe("miku-doujin.com")) appendLine(line)
         for (record in native) {
             val fields = record["fields"] as? Map<*, *> ?: continue
             append(record["time"])
@@ -48,6 +49,34 @@ private suspend fun diagnosticReport(context: Context, redacted: Boolean): Strin
             appendLine()
         }
     }.trimEnd()
+}
+
+private suspend fun networkProbe(host: String): List<String> = withContext(Dispatchers.IO) {
+    val out = mutableListOf("probe $host")
+    try {
+        val addresses = java.net.InetAddress.getAllByName(host)
+        out += "dns ok " + addresses.joinToString(",") { it.hostAddress.orEmpty() }
+        for (address in addresses.take(3)) {
+            try {
+                val socket = java.net.Socket()
+                socket.connect(java.net.InetSocketAddress(address, 443), 4000)
+                out += "tcp ok ${address.hostAddress}"
+                try {
+                    socket.soTimeout = 5000
+                    val ssl = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory).createSocket(socket, host, 443, true) as javax.net.ssl.SSLSocket
+                    ssl.startHandshake()
+                    out += "tls ok ${ssl.session.protocol}"
+                    ssl.outputStream.write("GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\nUser-Agent: Mozilla/5.0\r\n\r\n".toByteArray())
+                    val line = ssl.inputStream.bufferedReader().readLine()
+                    out += "http $line"
+                    ssl.close()
+                } catch (e: Exception) { out += "tls fail ${e.javaClass.simpleName} ${e.message?.take(80)}" }
+                socket.close()
+                break
+            } catch (e: Exception) { out += "tcp fail ${address.hostAddress} ${e.javaClass.simpleName} ${e.message?.take(80)}" }
+        }
+    } catch (e: Exception) { out += "dns fail ${e.javaClass.simpleName} ${e.message?.take(80)}" }
+    out
 }
 
 @Composable
