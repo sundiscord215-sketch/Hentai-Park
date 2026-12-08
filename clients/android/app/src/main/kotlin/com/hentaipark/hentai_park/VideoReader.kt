@@ -187,27 +187,44 @@ private class AndroidSourceBrowser(private val context: Context) : SourceBrowser
     }
 
     private fun fetchNow(entry: Entry, input: JSONObject, result: CompletableFuture<String>) {
+        val slot = "__park_" + System.nanoTime()
         val script = """
             (() => {
               const p = JSON.parse(${JSONObject.quote(input.toString())});
               const init = {method:p.method, headers:p.headers || {}, credentials:'include', redirect:'follow'};
               if (p.body !== null && p.body !== undefined) init.body = p.body;
-              return fetch(p.url, init).then(async r => {
+              window.$slot = null;
+              fetch(p.url, init).then(async r => {
                 const bytes = new Uint8Array(await r.arrayBuffer());
                 if (bytes.length > 16777216) throw new Error('LIMIT');
                 let raw = '';
                 for (let i = 0; i < bytes.length; i += 32768) raw += String.fromCharCode(...bytes.subarray(i, i + 32768));
-                return JSON.stringify({status:r.status,url:r.url,headers:Object.fromEntries(r.headers.entries()),bodyBase64:btoa(raw)});
-              }).catch(e => JSON.stringify({error:'NETWORK', detail: String(e) + ' @' + location.href + ' | ' + document.title}));
+                window.$slot = JSON.stringify({status:r.status,url:r.url,headers:Object.fromEntries(r.headers.entries()),bodyBase64:btoa(raw)});
+              }).catch(e => {
+                window.$slot = JSON.stringify({error:'NETWORK', detail: String(e) + ' @' + location.href + ' | ' + document.title});
+              });
+              return 'started';
             })()
         """.trimIndent()
         try {
-            entry.view.evaluateJavascript(script) { raw ->
-                try {
-                    result.complete(JSONTokener(raw).nextValue() as? String ?: "{\"error\":\"NETWORK\",\"detail\":\"script returned null\"}")
-                } catch (_: Exception) { result.complete("{\"error\":\"NETWORK\"}") }
+            entry.view.evaluateJavascript(script) { pollResult(entry, slot, result, 0) }
+        } catch (_: Exception) { result.complete("{\"error\":\"NETWORK\",\"detail\":\"start failed\"}") }
+    }
+
+    private fun pollResult(entry: Entry, slot: String, result: CompletableFuture<String>, attempt: Int) {
+        try {
+            entry.view.evaluateJavascript("window.$slot") { raw ->
+                val value = try { JSONTokener(raw).nextValue() as? String } catch (_: Exception) { null }
+                when {
+                    value != null -> {
+                        entry.view.evaluateJavascript("delete window.$slot", null)
+                        result.complete(value)
+                    }
+                    attempt >= 100 -> result.complete("{\"error\":\"NETWORK\",\"detail\":\"no result after wait, page reloaded or blocked\"}")
+                    else -> handler.postDelayed({ pollResult(entry, slot, result, attempt + 1) }, 300)
+                }
             }
-        } catch (_: Exception) { result.complete("{\"error\":\"NETWORK\"}") }
+        } catch (_: Exception) { result.complete("{\"error\":\"NETWORK\",\"detail\":\"poll failed\"}") }
     }
 
     fun close() {
