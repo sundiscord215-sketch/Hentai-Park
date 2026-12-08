@@ -198,13 +198,13 @@ private class AndroidSourceBrowser(private val context: Context) : SourceBrowser
                 let raw = '';
                 for (let i = 0; i < bytes.length; i += 32768) raw += String.fromCharCode(...bytes.subarray(i, i + 32768));
                 return JSON.stringify({status:r.status,url:r.url,headers:Object.fromEntries(r.headers.entries()),bodyBase64:btoa(raw)});
-              }).catch(() => JSON.stringify({error:'NETWORK'}));
+              }).catch(e => JSON.stringify({error:'NETWORK', detail: String(e) + ' @' + location.href + ' | ' + document.title}));
             })()
         """.trimIndent()
         try {
             entry.view.evaluateJavascript(script) { raw ->
                 try {
-                    result.complete(JSONTokener(raw).nextValue() as? String ?: "{\"error\":\"NETWORK\"}")
+                    result.complete(JSONTokener(raw).nextValue() as? String ?: "{\"error\":\"NETWORK\",\"detail\":\"script returned null\"}")
                 } catch (_: Exception) { result.complete("{\"error\":\"NETWORK\"}") }
             }
         } catch (_: Exception) { result.complete("{\"error\":\"NETWORK\"}") }

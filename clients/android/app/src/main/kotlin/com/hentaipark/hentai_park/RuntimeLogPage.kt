@@ -83,7 +83,7 @@ private suspend fun networkProbe(host: String): List<String> = withContext(Dispa
             .put("headers", org.json.JSONObject()).put("timeoutMs", 20000).toString()
         val raw = AndroidSources.browserProbe("mikudoujin", payload)
         val json = org.json.JSONObject(raw)
-        if (json.has("error")) out += "browser error ${json.optString("error")}"
+        if (json.has("error")) out += "browser error ${json.optString("error")} ${json.optString("detail").take(160)}"
         else {
             val body = String(android.util.Base64.decode(json.optString("bodyBase64"), android.util.Base64.DEFAULT), Charsets.UTF_8)
             out += "browser status ${json.optInt("status")} len ${body.length} " + body.replace(Regex("\\s+"), " ").take(120)
