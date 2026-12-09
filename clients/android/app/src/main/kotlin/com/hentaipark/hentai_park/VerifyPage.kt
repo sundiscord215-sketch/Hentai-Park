@@ -29,6 +29,10 @@ internal val verifyOrigins = mapOf(
     "gomangax" to "https://www.go-mangax.com",
     "upmanga" to "https://www.up-manga.com",
     "mangadna" to "https://mangadna.com",
+    "alphahen" to "https://www.alpha-hen.com",
+    "missav" to "https://missav.ai",
+    "hentaiasmr" to "https://hentaiasmr.moe",
+    "nhentai" to "https://nhentai.net",
 )
 
 /** 打开站点原页面，让用户手动通过 Cloudflare 验证；验证结果与后台浏览器请求共用同一个 Profile。 */
