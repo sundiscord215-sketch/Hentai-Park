@@ -82,6 +82,11 @@ impl ImageCipher {
         }
     }
 }
+/// Optional fallback used when a direct image request is refused (e.g. Cloudflare 403).
+/// Arguments: source key, url, referer. Returns the raw body of a 2xx response.
+pub type BrowserImageFetch = dyn Fn(&str, &str, Option<&str>) -> Option<Vec<u8>> + Send + Sync;
+pub static BROWSER_IMAGE: std::sync::OnceLock<std::sync::Arc<BrowserImageFetch>> = std::sync::OnceLock::new();
+
 pub struct RemoteImages {
     pool: Arc<ImagePool>,
     transport: Arc<Transport>,
@@ -230,6 +235,7 @@ impl RemoteImages {
                         last=Error::Unavailable;
                         continue;
                     }
+                    let url_text = url.to_string();
                     let req = Request {
                         url,
                         method: Method::GET,
@@ -246,19 +252,31 @@ impl RemoteImages {
                         Duration::from_secs(30),
                         token,
                     ));
-                    let response = match result {
-                        Ok(r) if r.status.is_success() => r,
+                    let mut browser_body: Option<Vec<u8>> = None;
+                    let direct = match result {
+                        Ok(r) if r.status.is_success() => Some(r.body.to_vec()),
                         Err(park_net::Error::Cancelled) => return Err(Error::Cancelled),
-                        _ => {
-                            last = Error::Unavailable;
-                            continue;
+                        _ => None,
+                    };
+                    let body: Vec<u8> = match direct {
+                        Some(r) => r,
+                        None => {
+                            let referer = headers.get(header::REFERER).and_then(|v| v.to_str().ok());
+                            if let Some(fetch) = BROWSER_IMAGE.get() {
+                                browser_body = fetch(&loader.source, url_text.as_str(), referer);
+                            }
+                            if browser_body.is_none() {
+                                last = Error::Unavailable;
+                                continue;
+                            }
+                            browser_body.take().unwrap()
                         }
                     };
                     let mut file = tempfile::NamedTempFile::new_in(&loader.cache)
                         .map_err(|_| Error::Storage)?;
                     let mut decrypted;
                     let data = if let Some(cipher) = &loader.cipher {
-                        decrypted = response.body.to_vec();
+                        decrypted = body.clone();
                         match cipher.decode(&mut decrypted) {
                             Ok(b) => b,
                             Err(e) => {
@@ -267,7 +285,7 @@ impl RemoteImages {
                             }
                         }
                     } else {
-                        response.body.as_ref()
+                        body.as_slice()
                     };
                     file.write_all(data).map_err(|_| Error::Storage)?;
                     match prepare(

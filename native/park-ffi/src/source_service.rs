@@ -75,7 +75,7 @@ pub trait SourceBrowser: Send + Sync {
     fn request(&self, source: String, payload: String) -> String;
 }
 
-struct BrowserTransportBridge(Box<dyn SourceBrowser>);
+struct BrowserTransportBridge(Arc<dyn SourceBrowser>);
 impl park_runtime::BrowserTransport for BrowserTransportBridge {
     fn request(
         &self,
@@ -267,6 +267,24 @@ impl SourceService {
         system_roots: Vec<Vec<u8>>,
         browser: Box<dyn SourceBrowser>,
     ) -> Result<Arc<Self>> {
+        let browser: Arc<dyn SourceBrowser> = Arc::from(browser);
+        let for_images = browser.clone();
+        let _ = park_media::BROWSER_IMAGE.set(Arc::new(move |source: &str, url: &str, referer: Option<&str>| {
+            use base64::{prelude::BASE64_STANDARD, Engine};
+            let parsed = url::Url::parse(url).ok()?;
+            let origin = format!("{}/", parsed.origin().ascii_serialization());
+            let mut headers = serde_json::Map::new();
+            if let Some(r) = referer { headers.insert("Referer".into(), r.into()); }
+            let payload = serde_json::json!({
+                "url": url, "origin": origin, "domains": [parsed.host_str()?],
+                "method": "GET", "headers": headers, "body": null, "timeoutMs": 30000,
+            });
+            let raw = for_images.request(source.to_owned(), payload.to_string());
+            let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+            let status = v["status"].as_u64()?;
+            if !(200..300).contains(&status) { return None; }
+            BASE64_STANDARD.decode(v["bodyBase64"].as_str()?).ok()
+        }));
         open_source_service(
             support,
             cache_directory,
