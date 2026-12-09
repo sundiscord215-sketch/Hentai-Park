@@ -506,10 +506,12 @@ internal fun SiteBrowser(store:ProgressStore, prefs:ReaderPreferences, source:St
     var delivered by remember(keywordPages){mutableStateOf<Pair<Int,Int>?>(null)}
     val list=androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(keywordPages){list.scrollToItem(0)}
+    LaunchedEffect(delivered){ if(delivered!=null && delivered!!.first>=1) list.scrollToItem(0) }
     val visitedCursors = remember(keywordPages) { mutableSetOf<String>() }
     var jumpTarget by remember(keywordPages) { mutableStateOf<Int?>(null) }
     var totalPages by remember(keywordPages) { mutableStateOf<Int?>(null) }
     var choosingPage by remember { mutableStateOf(false) }
+    val pagerMode = postTarget == null && linkHeader == null && chart == null && cursor == null
     val feedScope = rememberCoroutineScope()
     fun restartFeed(target: Int = 1) {
         if (busy) return
@@ -636,7 +638,7 @@ internal fun SiteBrowser(store:ProgressStore, prefs:ReaderPreferences, source:St
             totalPages = result.optInt("totalPages").takeIf { it > 0 } ?: totalPages
             val jumping = jumpTarget
             val previousPostIds = if ((postTarget != null || voiceFilter) && page > 1) allRows.mapTo(mutableSetOf()) { it.optString("id") } else emptySet()
-            allRows=((if(page==1 || jumping != null) emptyList() else allRows)+fresh).distinctBy { it.optString("id").ifBlank {it.optString("workId").ifBlank {it.toString()}} }
+            allRows=((if(page==1 || jumping != null || pagerMode) emptyList() else allRows)+fresh).distinctBy { it.optString("id").ifBlank {it.optString("workId").ifBlank {it.toString()}} }
             if (postTarget != null || voiceFilter) {
                 val visibleNew = fresh.any { row ->
                     row.optString("id") !in previousPostIds && matchesPostType(row) && voiceMatch(row) &&
@@ -809,7 +811,7 @@ internal fun SiteBrowser(store:ProgressStore, prefs:ReaderPreferences, source:St
         AlertDialog(onDismissRequest = { choosingPage = false }, title = { Text(prefs.tr("跳转指定页")) },
             text = { OutlinedTextField(value, { value = it }, label = { Text(prefs.tr("页码")) }, singleLine = true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)) },
-            confirmButton = { TextButton(enabled = number != null, onClick = { number?.let(::restartFeed); choosingPage = false }) { Text(prefs.tr("跳转")) } },
+            confirmButton = { TextButton(enabled = number != null, onClick = { number?.let { if (pagerMode) { if (!busy) { page = it; busy = true } } else restartFeed(it) }; choosingPage = false }) { Text(prefs.tr("跳转")) } },
             dismissButton = { TextButton(onClick = { choosingPage = false }) { Text(prefs.tr("取消")) } })
     }
     articleMenu?.let { selected ->
@@ -897,12 +899,24 @@ internal fun SiteBrowser(store:ProgressStore, prefs:ReaderPreferences, source:St
                     },
                     modifier=Modifier.clickable(enabled=allowed,onClick=open))
             }
+            if (pagerMode && (page > 1 || more || allRows.isNotEmpty())) item(key = "pager-bar") {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    OutlinedButton(enabled = !busy && page > 1, modifier = Modifier.weight(1f),
+                        onClick = { page = page - 1; busy = true }) { Text("‹ ใหม่กว่า") }
+                    OutlinedButton(enabled = !busy, onClick = { choosingPage = true }) {
+                        Text(page.toString() + (totalPages?.let { " / " + it } ?: "") + " ▾")
+                    }
+                    OutlinedButton(enabled = !busy && more, modifier = Modifier.weight(1f),
+                        onClick = { page = page + 1; busy = true }) { Text("เก่ากว่า ›") }
+                }
+            }
             item {
                 when {
                     problem!=null->SourceReadFailure(source,problem!!,prefs){if (postTarget != null && !more) restartFeed() else retry++}
                     busy->CircularProgressIndicator(Modifier.padding(16.dp))
                     more->{
-                        if (linkHeader != null || postTarget == null) LaunchedEffect(page, retry) {
+                        if (linkHeader != null || (postTarget == null && !pagerMode)) LaunchedEffect(page, retry) {
                             snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 }
                                 .first { it }
                             if (!busy) { busy = true; page++ }
@@ -911,7 +925,7 @@ internal fun SiteBrowser(store:ProgressStore, prefs:ReaderPreferences, source:St
                             if (!busy) { busy=true;page++ }
                         }
                         if(postTarget!=null) TextButton(onClick={if(!busy){emptyPostPages=0;busy=true;page++}}){Text(prefs.tr("加载更多"))}
-                        else CircularProgressIndicator(Modifier.padding(16.dp))
+                        else if(!pagerMode) CircularProgressIndicator(Modifier.padding(16.dp))
                     }
                     view.isEmpty()->Text(prefs.tr(when {
                         searchOnly && !capabilities.optBoolean("search")->"此站点不支持搜索"

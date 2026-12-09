@@ -24,7 +24,7 @@
   const NAMESPACES = { artist: 'ศิลปิน', character: 'ตัวละคร', genre: 'ประเภท', language: 'ภาษา', category: 'หมวดหมู่' };
 
   Park.register({
-    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.0.1', minAppVersion: '0.9.2',
+    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.0.2', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#14B8A6',
     description: 'โดจินแปลไทย (miku-doujin.com)',
     homepage: ORIGIN, language: 'th',
@@ -53,8 +53,14 @@
           mediaKind: 'comic', language: 'thai',
         });
       }
-      // The site shows no page links on the home page; a full page of 24 cards is the only hint of more.
-      return { items, page, hasNext: items.length >= 20 };
+      // Genre/search pages carry a <select> of page URLs (12 cards per page); the home page may not.
+      let total = 0;
+      for (const o of doc.querySelectorAll('select option')) {
+        const m = /[?&]page=(\d+)/.exec(o.getAttribute('value') || '');
+        if (m) total = Math.max(total, Number(m[1]));
+      }
+      if (total) return { items, page, hasNext: page < total, totalPages: total };
+      return { items, page, hasNext: items.length >= 10 };
     },
 
     async page(path) {
