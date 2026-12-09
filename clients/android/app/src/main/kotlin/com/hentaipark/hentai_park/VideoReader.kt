@@ -96,16 +96,24 @@ internal object AndroidSources {
 private class AndroidSourceBrowser(private val context: Context) : SourceBrowser {
     private val handler = Handler(Looper.getMainLooper())
     private val entries = ConcurrentHashMap<String, Entry>()
-    private data class Entry(val view: WebView, val profile: String, var origin: String? = null)
-    private data class PageTask(val domains: org.json.JSONArray, val run: () -> Unit)
+    private val profiles = ConcurrentHashMap<String, String>()
+    private class Entry(val view: WebView, val profile: String, val source: String) {
+        var origin: String? = null
+        var loading = false
+        var loadStart = 0L
+        val queue = mutableListOf<Pair<() -> Unit, CompletableFuture<String>>>()
+    }
+    private data class PageTask(val domains: org.json.JSONArray, val entry: Entry)
 
     fun verifyProfile(source: String): String? {
-        val entry = entries[source] ?: create().also { entries[source] = it }
+        profiles[source]?.let { return it }
+        val entry = create(source)
+        entries["$source|"] = entry
         return entry.profile
     }
 
     fun resetPage(source: String) {
-        handler.post { entries[source]?.origin = null }
+        handler.post { entries.filterKeys { it.startsWith("$source|") }.values.forEach { it.origin = null } }
     }
 
     override fun request(source: String, payload: String): String {
@@ -119,25 +127,34 @@ private class AndroidSourceBrowser(private val context: Context) : SourceBrowser
         try {
             val input = JSONObject(payload)
             val origin = input.getString("origin")
-            val entry = entries[source] ?: create().also { entries[source] = it }
-            val run = { fetch(entry, input, result) }
             val host = Uri.parse(origin).host
             if (host.isNullOrBlank() || !allowedHost(host, input.optJSONArray("domains"))) {
                 result.complete("{\"error\":\"BLOCKED\"}")
                 return
             }
+            val entry = entries.getOrPut("$source|$host") { create(source) }
+            val run = { fetch(entry, input, result) }
             val domains = input.optJSONArray("domains") ?: org.json.JSONArray()
-            if (entry.origin != origin || Uri.parse(entry.view.url.orEmpty()).host != host) {
+            val now = System.currentTimeMillis()
+            val stale = entry.loading && now - entry.loadStart > 20000
+            if (!stale && entry.loading) {
+                entry.queue.add(run to result)
+            } else if (entry.origin != origin || Uri.parse(entry.view.url.orEmpty()).host != host || stale) {
                 entry.origin = origin
+                entry.loading = true
+                entry.loadStart = now
+                entry.queue.add(run to result)
+                entry.view.tag = PageTask(domains, entry)
                 entry.view.loadUrl(origin)
-                entry.view.tag = PageTask(domains, run)
             } else run()
         } catch (_: Exception) { result.complete("{\"error\":\"CONFIG\"}") }
     }
 
-    private fun create(): Entry {
+    private fun create(source: String): Entry {
         val view = WebView(context)
-        val profile = PlayerProfiles.open(view)
+        val existing = profiles[source]
+        val profile = if (existing == null) PlayerProfiles.open(view).also { profiles[source] = it }
+            else { WebViewCompat.setProfile(view, existing); existing }
         view.visibility = View.INVISIBLE
         view.settings.apply {
             javaScriptEnabled = true
@@ -150,12 +167,17 @@ private class AndroidSourceBrowser(private val context: Context) : SourceBrowser
         view.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) {
                 (view.tag as? PageTask)?.let { task ->
+                    val entry = task.entry
+                    val queued = entry.queue.toList()
+                    entry.queue.clear()
+                    entry.loading = false
+                    view.tag = null
                     if (allowedHost(Uri.parse(url).host.orEmpty(), task.domains)) {
-                        view.tag = null
-                        task.run()
+                        queued.forEach { it.first() }
                     } else {
                         view.stopLoading()
-                        view.tag = null
+                        entry.origin = null
+                        queued.forEach { it.second.complete("{\"error\":\"BLOCKED\"}") }
                     }
                 }
             }
@@ -165,7 +187,7 @@ private class AndroidSourceBrowser(private val context: Context) : SourceBrowser
                     !allowedHost(host, (view.tag as? PageTask)?.domains)
             }
         }
-        return Entry(view, profile)
+        return Entry(view, profile, source)
     }
 
     private fun allowedHost(host: String, domains: org.json.JSONArray?): Boolean {
