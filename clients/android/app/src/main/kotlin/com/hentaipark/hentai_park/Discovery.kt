@@ -725,7 +725,7 @@ internal fun SiteBrowser(store:ProgressStore, prefs:ReaderPreferences, source:St
         }
     }
     if(postTarget==null && searchLink==null && chart==null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        if(presetKey!=null || options.isNotEmpty() || common.length()>0) TextButton(enabled=optionsReady,onClick={filtering=true}){Text(prefs.tr("筛选"))}
+        if(presetKey!=null || options.isNotEmpty()) TextButton(enabled=optionsReady,onClick={filtering=true}){Text(prefs.tr("筛选"))}
         if(hasSubscriptionEntry && subscription?.optBoolean("joinedTargets")==true) {
             val creators=subscription.optBoolean("joinedCreators")
             val channels=subscription.optBoolean("communities")
@@ -780,6 +780,9 @@ internal fun SiteBrowser(store:ProgressStore, prefs:ReaderPreferences, source:St
                 if (!article) IconButton(onClick = { listMode = !listMode }) {
                     Icon(painterResource(if (listMode) R.drawable.grid_action else R.drawable.list_action),
                         prefs.tr(if (listMode) "切换为卡片" else "切换为单行列表"))
+                }
+                TextButton(enabled = !busy, onClick = { choosingPage = true }) {
+                    Text("หน้า " + page + (totalPages?.let { "/" + it } ?: "") + " ▾")
                 }
                 var open by remember { mutableStateOf(false) }
                 Box {
@@ -899,7 +902,7 @@ internal fun SiteBrowser(store:ProgressStore, prefs:ReaderPreferences, source:St
                     problem!=null->SourceReadFailure(source,problem!!,prefs){if (postTarget != null && !more) restartFeed() else retry++}
                     busy->CircularProgressIndicator(Modifier.padding(16.dp))
                     more->{
-                        if (linkHeader != null) LaunchedEffect(page, retry) {
+                        if (linkHeader != null || postTarget == null) LaunchedEffect(page, retry) {
                             snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 }
                                 .first { it }
                             if (!busy) { busy = true; page++ }
@@ -907,7 +910,8 @@ internal fun SiteBrowser(store:ProgressStore, prefs:ReaderPreferences, source:St
                         if((postTarget!=null && !postMode || voiceFilter && (voiceForm!="all" || voiceLanguage!="all")) && emptyPostPages<3) LaunchedEffect(page,retry,postType,showBlocked,hidePreviews,voiceForm,voiceLanguage) {
                             if (!busy) { busy=true;page++ }
                         }
-                        TextButton(onClick={if(!busy){emptyPostPages=0;busy=true;page++}}){Text(prefs.tr("加载更多"))}
+                        if(postTarget!=null) TextButton(onClick={if(!busy){emptyPostPages=0;busy=true;page++}}){Text(prefs.tr("加载更多"))}
+                        else CircularProgressIndicator(Modifier.padding(16.dp))
                     }
                     view.isEmpty()->Text(prefs.tr(when {
                         searchOnly && !capabilities.optBoolean("search")->"此站点不支持搜索"
