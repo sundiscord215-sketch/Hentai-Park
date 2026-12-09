@@ -2,7 +2,7 @@ name: Android APK (custom)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, exp]
 permissions:
   contents: write
 jobs:
@@ -45,7 +45,7 @@ jobs:
           gradle -p clients/android :app:assembleRelease -PparkAbis=arm64-v8a --max-workers=2 --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: HentaiPark-custom-apk
+          name: HentaiPark-exp-apk
           path: clients/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -54,6 +54,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           apk=$(ls clients/android/app/build/outputs/apk/release/*.apk | head -1)
-          cp "$apk" HentaiPark-custom.apk
-          gh release delete custom-apk --yes --cleanup-tag || true
-          gh release create custom-apk HentaiPark-custom.apk --title "HentaiPark custom APK" --notes "arm64 APK, self-signed" --target "$GITHUB_SHA"
+          cp "$apk" HentaiPark-exp.apk
+          gh release delete exp-apk --yes --cleanup-tag || true
+          gh release create exp-apk HentaiPark-exp.apk --title "HentaiPark experiment APK" --notes "arm64 APK, self-signed" --target "$GITHUB_SHA"
