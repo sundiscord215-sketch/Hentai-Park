@@ -130,9 +130,16 @@
         ep = d.chapters?.[0]?.id || '';
       }
       if (!ep || !SLUG.test(ep)) throw missing();
+      const watch = `${ORIGIN}/watch/${ep}/`;
+      let url = watch;
+      try {
+        const html = await this.http.text(watch, { timeout: 20000, headers: { Referer: ORIGIN + '/' } });
+        const m = html.match(/<iframe[^>]+src=["']([^"']*\/watch_video\/[^"']+)["']/i);
+        if (m) url = absolute(m[1]) || watch;
+      } catch (_) {}
       return {
-        url: `${ORIGIN}/watch/${ep}/`,
-        navigationDomains: ['alpha-hen.com'],
+        url,
+        navigationDomains: ['alpha-hen.com', 'stream-aph.xyz'],
         frameDomains: ['stream-aph.xyz'],
       };
     },
