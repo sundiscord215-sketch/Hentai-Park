@@ -1,0 +1,59 @@
+name: Android APK (custom)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    defaults:
+      run: {shell: bash}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: clients/web/.nvmrc
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17', cache: gradle}
+      - run: node tools/platform_build.mjs metadata
+      - name: Signing key (uses secret ANDROID_KEYSTORE_B64 if set, so updates install over the old app)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p test/signing android
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$PWD/test/signing/my.jks"
+            pass="$KS_PASS"
+          else
+            pass=mypass123
+            keytool -genkeypair -keystore "$PWD/test/signing/my.jks" -storepass "$pass" -keypass "$pass" -alias my -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=HentaiPark Custom"
+          fi
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=my\nkeyPassword=%s\n' "$PWD/test/signing/my.jks" "$pass" "$pass" > android/key.properties
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '9.3.1'}
+      - name: Build Android
+        run: |
+          rustup target add aarch64-linux-android
+          sdk="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$sdk" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          npm install --global pnpm@10.33.2
+          pnpm --dir clients/web install --frozen-lockfile
+          gradle -p clients/android :app:assembleRelease -PparkAbis=arm64-v8a --max-workers=2 --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HentaiPark-custom-apk
+          path: clients/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish APK to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(ls clients/android/app/build/outputs/apk/release/*.apk | head -1)
+          cp "$apk" HentaiPark-custom.apk
+          gh release delete custom-apk --yes --cleanup-tag || true
+          gh release create custom-apk HentaiPark-custom.apk --title "HentaiPark custom APK" --notes "arm64 APK, self-signed" --target "$GITHUB_SHA"

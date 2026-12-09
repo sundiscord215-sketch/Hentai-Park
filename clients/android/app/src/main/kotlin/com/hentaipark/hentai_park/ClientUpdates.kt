@@ -62,7 +62,7 @@ internal fun ClientUpdates(prefs:ReaderPreferences,manual:Int,check:AppUpdateChe
     var fromAbout by remember { mutableStateOf(false) }
     LaunchedEffect(check.requests) {
         val explicit = check.requests > 0
-        if (!explicit && !prefs.autoAppUpdates) return@LaunchedEffect
+        if (!explicit) return@LaunchedEffect // custom build: no auto checks (official updates would replace custom plugins/app)
         fromAbout = explicit && onAbout
         sessionManual = explicit
         if (explicit) release = null
