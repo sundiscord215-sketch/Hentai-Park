@@ -90,27 +90,43 @@ async fn tunnel(
 }
 
 
-/// 系统 DNS 失败或被污染（返回内网地址）时，改用 DNS-over-TLS 向公共解析器查询。
+/// 优先用 DNS-over-TLS 向公共解析器查询（运营商常对 DNS 投毒，返回伪造地址），失败再用系统 DNS。
+/// 结果缓存 10 分钟；DoT 整体不可用时 5 分钟内不再尝试。
 async fn resolve(host: &str, port: u16, config: Arc<ClientConfig>) -> Result<Vec<SocketAddr>, Error> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Instant;
+    static CACHE: OnceLock<Mutex<HashMap<String, (Instant, Vec<IpAddr>)>>> = OnceLock::new();
+    static DOT_DOWN: Mutex<Option<Instant>> = Mutex::new(None);
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Ok(vec![SocketAddr::new(ip, port)]);
     }
-    let system: Vec<SocketAddr> = match tokio::time::timeout(Duration::from_secs(4), lookup_host((host, port))).await {
-        Ok(Ok(found)) => found.collect(),
-        _ => Vec::new(),
-    };
-    if !system.is_empty() && system.iter().all(|a| public_address(a.ip())) {
-        return Ok(system);
-    }
-    for server in ["1.1.1.1", "8.8.8.8"] {
-        if let Ok(Ok(ips)) = tokio::time::timeout(Duration::from_secs(5), dot_query(host, server, config.clone())).await {
-            let found: Vec<SocketAddr> = ips.into_iter().map(|ip| SocketAddr::new(ip, port)).collect();
-            if !found.is_empty() {
-                return Ok(found);
-            }
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some((at, ips)) = cache.lock().unwrap().get(host) {
+        if at.elapsed() < Duration::from_secs(600) && !ips.is_empty() {
+            return Ok(ips.iter().map(|ip| SocketAddr::new(*ip, port)).collect());
         }
     }
-    if system.is_empty() { Err(Error::Network) } else { Ok(system) }
+    let dot_skipped = DOT_DOWN.lock().unwrap().map_or(false, |t| t.elapsed() < Duration::from_secs(300));
+    if !dot_skipped {
+        for server in ["1.1.1.1", "8.8.8.8"] {
+            if let Ok(Ok(ips)) = tokio::time::timeout(Duration::from_secs(3), dot_query(host, server, config.clone())).await {
+                let ips: Vec<IpAddr> = ips.into_iter().filter(|ip| public_address(*ip)).collect();
+                if !ips.is_empty() {
+                    cache.lock().unwrap().insert(host.to_owned(), (Instant::now(), ips.clone()));
+                    return Ok(ips.into_iter().map(|ip| SocketAddr::new(ip, port)).collect());
+                }
+            }
+        }
+        *DOT_DOWN.lock().unwrap() = Some(Instant::now());
+    }
+    match tokio::time::timeout(Duration::from_secs(4), lookup_host((host, port))).await {
+        Ok(Ok(found)) => {
+            let found: Vec<SocketAddr> = found.collect();
+            if found.is_empty() { Err(Error::Network) } else { Ok(found) }
+        }
+        _ => Err(Error::Network),
+    }
 }
 
 async fn dot_query(host: &str, server: &str, config: Arc<ClientConfig>) -> Result<Vec<IpAddr>, Error> {
