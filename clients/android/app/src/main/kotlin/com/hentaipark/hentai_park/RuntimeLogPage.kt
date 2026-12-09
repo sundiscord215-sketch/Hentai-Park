@@ -39,7 +39,8 @@ private suspend fun diagnosticReport(context: Context, redacted: Boolean): Strin
     return buildString {
         appendLine(if (redacted) "Android" else "Android API ${Build.VERSION.SDK_INT}")
         for (line in recent) appendLine(line)
-        for (line in networkProbe("miku-doujin.com")) appendLine(line)
+        for ((h, src) in listOf("miku-doujin.com" to "mikudoujin", "nhentai.net" to "nhentai", "t1.nhentai.net" to "nhentai", "missav.ai" to "missav", "hentaiasmr.moe" to "hentaiasmr", "www.alpha-hen.com" to "alphahen"))
+            for (line in networkProbe(h, src)) appendLine(line)
         for (record in native) {
             val fields = record["fields"] as? Map<*, *> ?: continue
             append(record["time"])
@@ -51,7 +52,7 @@ private suspend fun diagnosticReport(context: Context, redacted: Boolean): Strin
     }.trimEnd()
 }
 
-private suspend fun networkProbe(host: String): List<String> = withContext(Dispatchers.IO) {
+private suspend fun networkProbe(host: String, source: String): List<String> = withContext(Dispatchers.IO) {
     val out = mutableListOf("probe $host")
     try {
         val addresses = java.net.InetAddress.getAllByName(host)
@@ -81,12 +82,12 @@ private suspend fun networkProbe(host: String): List<String> = withContext(Dispa
             .put("url", "https://$host/?page=1").put("origin", "https://$host")
             .put("domains", org.json.JSONArray().put(host)).put("method", "GET")
             .put("headers", org.json.JSONObject()).put("timeoutMs", 20000).toString()
-        val raw = AndroidSources.browserProbe("mikudoujin", payload)
+        val raw = AndroidSources.browserProbe(source, payload)
         val json = org.json.JSONObject(raw)
         if (json.has("error")) out += "browser error ${json.optString("error")} ${json.optString("detail").take(160)}"
         else {
             val body = String(android.util.Base64.decode(json.optString("bodyBase64"), android.util.Base64.DEFAULT), Charsets.UTF_8)
-            out += "browser status ${json.optInt("status")} len ${body.length} " + body.replace(Regex("\\s+"), " ").take(120)
+            out += "browser status ${json.optInt("status")} len ${body.length} " + body.replace(Regex("\\s+"), " ").take(60)
         }
     } catch (e: Exception) { out += "browser fail ${e.javaClass.simpleName} ${e.message?.take(80)}" }
     out
