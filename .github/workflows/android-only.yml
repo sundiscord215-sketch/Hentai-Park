@@ -1,0 +1,44 @@
+name: Android APK (Flutter 0.15.6 + custom sources)
+on:
+  workflow_dispatch:
+  push:
+    branches: [exp3]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    defaults:
+      run: {shell: bash}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17', cache: gradle}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, flutter-version: '3.47.7', cache: true}
+      - run: flutter pub get
+      - run: node tools/platform_build.mjs metadata
+      - name: Self-signed key
+        run: |
+          mkdir -p test/signing
+          keytool -genkeypair -keystore "$PWD/test/signing/my.jks" -storepass mypass123 -keypass mypass123 -alias my -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=HentaiPark Custom"
+          printf 'storeFile=%s\nstorePassword=mypass123\nkeyAlias=my\nkeyPassword=mypass123\n' "$PWD/test/signing/my.jks" > android/key.properties
+      - name: Android build
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HentaiPark-exp3-apk
+          path: build/app/outputs/flutter-apk/*arm64*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish APK to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(ls build/app/outputs/flutter-apk/*arm64*.apk | head -1)
+          cp "$apk" HentaiPark-exp3.apk
+          gh release delete exp3-apk --yes --cleanup-tag || true
+          gh release create exp3-apk HentaiPark-exp3.apk --title "HentaiPark 0.15.6 + custom sources" --notes "arm64 APK, self-signed" --target "$GITHUB_SHA"

@@ -1,0 +1,14 @@
+/home/claude/hentai-park/target/debug/deps/fs_err-e78bf6213a1c8f5c.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/dir.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/errors.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/file.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/open_options.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/os.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/os/unix.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/path.rs
+
+/home/claude/hentai-park/target/debug/deps/libfs_err-e78bf6213a1c8f5c.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/dir.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/errors.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/file.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/open_options.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/os.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/os/unix.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/path.rs
+
+/home/claude/hentai-park/target/debug/deps/libfs_err-e78bf6213a1c8f5c.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/dir.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/errors.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/file.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/open_options.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/os.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/os/unix.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/path.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/dir.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/errors.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/file.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/open_options.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/os.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/os/unix.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2/src/path.rs:

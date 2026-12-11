@@ -1,0 +1,12 @@
+/home/claude/hentai-park/target/debug/deps/uniffi_meta-3db5e3c30dd26bce.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/ffi_names.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/group.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/reader.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/types.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/metadata.rs
+
+/home/claude/hentai-park/target/debug/deps/libuniffi_meta-3db5e3c30dd26bce.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/ffi_names.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/group.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/reader.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/types.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/metadata.rs
+
+/home/claude/hentai-park/target/debug/deps/libuniffi_meta-3db5e3c30dd26bce.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/ffi_names.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/group.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/reader.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/types.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/metadata.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/ffi_names.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/group.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/reader.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/types.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/uniffi_meta-0.32.2/src/metadata.rs:
