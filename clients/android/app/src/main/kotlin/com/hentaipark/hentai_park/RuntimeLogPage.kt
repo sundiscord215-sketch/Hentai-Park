@@ -39,6 +39,10 @@ private suspend fun diagnosticReport(context: Context, redacted: Boolean): Strin
     return buildString {
         appendLine(if (redacted) "Android" else "Android API ${Build.VERSION.SDK_INT}")
         for (line in recent) appendLine(line)
+        for ((h, src) in listOf("miku-doujin.com" to "mikudoujin", "nhentai.net" to "nhentai", "t1.nhentai.net" to "nhentai", "missav.ai" to "missav", "hentaiasmr.moe" to "hentaiasmr", "www.alpha-hen.com" to "alphahen"))
+            for (line in networkProbe(h, src)) appendLine(line)
+        for (h in listOf("nhentai.net", "t1.nhentai.net", "i.nhentai.net", "e-hentai.org", "ehgt.org", "api.e-hentai.org", "surrit.com", "hentaiasmr.moe"))
+            for (line in dotProbe(h)) appendLine(line)
         for (record in native) {
             val fields = record["fields"] as? Map<*, *> ?: continue
             append(record["time"])
@@ -48,6 +52,82 @@ private suspend fun diagnosticReport(context: Context, redacted: Boolean): Strin
             appendLine()
         }
     }.trimEnd()
+}
+
+private suspend fun dotProbe(host: String): List<String> = withContext(Dispatchers.IO) {
+    val out = mutableListOf("dot-probe $host")
+    var ip: String? = null
+    try {
+        val raw = javax.net.ssl.SSLSocketFactory.getDefault().createSocket("1.1.1.1", 853) as javax.net.ssl.SSLSocket
+        raw.soTimeout = 4000
+        raw.startHandshake()
+        val q = java.io.ByteArrayOutputStream()
+        q.write(byteArrayOf(0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+        for (label in host.split('.')) { q.write(label.length); q.write(label.toByteArray()) }
+        q.write(byteArrayOf(0, 0, 1, 0, 1))
+        val msg = q.toByteArray()
+        raw.outputStream.write(byteArrayOf((msg.size shr 8).toByte(), msg.size.toByte()) + msg)
+        raw.outputStream.flush()
+        val inp = java.io.DataInputStream(raw.inputStream)
+        val len = inp.readUnsignedShort()
+        val buf = ByteArray(len); inp.readFully(buf)
+        raw.close()
+        var pos = 12
+        while (buf[pos].toInt() != 0) pos += (buf[pos].toInt() and 0xff) + 1
+        pos += 5
+        val an = ((buf[6].toInt() and 0xff) shl 8) or (buf[7].toInt() and 0xff)
+        val found = mutableListOf<String>()
+        repeat(an) {
+            if ((buf[pos].toInt() and 0xC0) == 0xC0) pos += 2 else { while (buf[pos].toInt() != 0) pos += (buf[pos].toInt() and 0xff) + 1; pos += 1 }
+            val type = ((buf[pos].toInt() and 0xff) shl 8) or (buf[pos + 1].toInt() and 0xff)
+            val rdlen = ((buf[pos + 8].toInt() and 0xff) shl 8) or (buf[pos + 9].toInt() and 0xff)
+            if (type == 1 && rdlen == 4) found += (0..3).joinToString(".") { (buf[pos + 10 + it].toInt() and 0xff).toString() }
+            pos += 10 + rdlen
+        }
+        out += "dot ok " + (if (found.isEmpty()) "no A (rcode ${buf[3].toInt() and 15})" else found.joinToString(","))
+        ip = found.firstOrNull()
+    } catch (e: Exception) { out += "dot fail ${e.javaClass.simpleName} ${e.message?.take(80)}" }
+    if (ip != null) {
+        try {
+            val socket = java.net.Socket()
+            socket.connect(java.net.InetSocketAddress(ip, 443), 4000)
+            socket.soTimeout = 5000
+            val ssl = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory).createSocket(socket, host, 443, true) as javax.net.ssl.SSLSocket
+            ssl.startHandshake()
+            ssl.outputStream.write("GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\nUser-Agent: Mozilla/5.0\r\n\r\n".toByteArray())
+            out += "tls+http ok " + ssl.inputStream.bufferedReader().readLine()
+            ssl.close()
+        } catch (e: Exception) { out += "tls fail ${e.javaClass.simpleName} ${e.message?.take(80)}" }
+    }
+    out
+}
+
+private suspend fun networkProbe(host: String, source: String): List<String> = withContext(Dispatchers.IO) {
+    val out = mutableListOf("probe $host")
+    try {
+        val addresses = java.net.InetAddress.getAllByName(host)
+        out += "dns ok " + addresses.joinToString(",") { it.hostAddress.orEmpty() }
+        for (address in addresses.take(3)) {
+            try {
+                val socket = java.net.Socket()
+                socket.connect(java.net.InetSocketAddress(address, 443), 4000)
+                out += "tcp ok ${address.hostAddress}"
+                try {
+                    socket.soTimeout = 5000
+                    val ssl = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory).createSocket(socket, host, 443, true) as javax.net.ssl.SSLSocket
+                    ssl.startHandshake()
+                    out += "tls ok ${ssl.session.protocol}"
+                    ssl.outputStream.write("GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\nUser-Agent: Mozilla/5.0\r\n\r\n".toByteArray())
+                    val line = ssl.inputStream.bufferedReader().readLine()
+                    out += "http $line"
+                    ssl.close()
+                } catch (e: Exception) { out += "tls fail ${e.javaClass.simpleName} ${e.message?.take(80)}" }
+                socket.close()
+                break
+            } catch (e: Exception) { out += "tcp fail ${address.hostAddress} ${e.javaClass.simpleName} ${e.message?.take(80)}" }
+        }
+    } catch (e: Exception) { out += "dns fail ${e.javaClass.simpleName} ${e.message?.take(80)}" }
+    out
 }
 
 @Composable

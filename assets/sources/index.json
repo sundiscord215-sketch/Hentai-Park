@@ -1028,6 +1028,86 @@
       "file": "metadata-javdb.js",
       "description": "作品资料与磁链",
       "metadataOnly": true
+    },
+    {
+      "key": "doujinlc",
+      "name": "Doujin-LC",
+      "version": "0.0.1",
+      "type": "comic",
+      "category": "doujin",
+      "file": "doujinlc.js",
+      "description": "โดจินแปลไทย (doujin-lc.net)",
+      "minAppVersion": "0.9.2"
+    },
+    {
+      "key": "mikudoujin",
+      "name": "Miku-Doujin",
+      "version": "0.0.2",
+      "type": "comic",
+      "category": "doujin",
+      "file": "mikudoujin.js",
+      "description": "โดจินแปลไทย (miku-doujin.com)",
+      "minAppVersion": "0.9.2"
+    },
+    {
+      "key": "nekohentai",
+      "name": "Neko Hentai",
+      "version": "0.0.1",
+      "type": "comic",
+      "category": "doujin",
+      "file": "nekohentai.js",
+      "description": "โดจินแปลไทย (neko-hentai.net)",
+      "minAppVersion": "0.9.2"
+    },
+    {
+      "key": "darkmanga",
+      "name": "Dark-Manga",
+      "version": "0.0.1",
+      "type": "comic",
+      "category": "other",
+      "file": "darkmanga.js",
+      "description": "มังงะแปลไทย (dark-manga.com)",
+      "minAppVersion": "0.9.2"
+    },
+    {
+      "key": "gomangax",
+      "name": "Go-Manga",
+      "version": "0.0.1",
+      "type": "comic",
+      "category": "other",
+      "file": "gomangax.js",
+      "description": "มังงะแปลไทย (go-mangax.com)",
+      "minAppVersion": "0.9.2"
+    },
+    {
+      "key": "upmanga",
+      "name": "Up-Manga",
+      "version": "0.0.1",
+      "type": "comic",
+      "category": "other",
+      "file": "upmanga.js",
+      "description": "มังงะแปลไทย (up-manga.com)",
+      "minAppVersion": "0.9.2"
+    },
+    {
+      "key": "mangadna",
+      "name": "MangaDNA",
+      "version": "0.0.1",
+      "type": "comic",
+      "category": "other",
+      "file": "mangadna.js",
+      "description": "English manga and manhwa (mangadna.com)",
+      "minAppVersion": "0.9.2"
+    },
+    {
+      "key": "alphahen",
+      "name": "Alpha-Hen",
+      "version": "0.0.2",
+      "type": "video",
+      "category": "anime",
+      "file": "alphahen.js",
+      "description": "อนิเมะ H ซับไทย (alpha-hen.com)",
+      "minAppVersion": "0.13.6"
     }
   ]
 }
