@@ -27,7 +27,8 @@ import 'shelf_components.dart';
 /// The library (Mihon style): one tab per category, filter / sort / display options, search,
 /// pull-to-refresh library updates and multi-select actions.
 class LibraryPage extends StatefulWidget {
-  const LibraryPage({super.key});
+  const LibraryPage({super.key, this.standalone = false});
+  final bool standalone;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
@@ -144,12 +145,14 @@ class _LibraryPageState extends State<LibraryPage> {
           appBar: _selected.isNotEmpty ? _selectionBar() : _appBar(context),
           body: Column(
             children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: SectionTabs(),
-              ),
+              if (!widget.standalone)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: SectionTabs(),
+                ),
               Expanded(
                 child: _LibraryTab(
+                  standalone: widget.standalone,
                   category: _activeCategory,
                   query: _query.text,
                   scope: _scope,
@@ -291,6 +294,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
 class _LibraryTab extends StatelessWidget {
   const _LibraryTab({
+    this.standalone = false,
     required this.category,
     required this.query,
     required this.scope,
@@ -300,6 +304,7 @@ class _LibraryTab extends StatelessWidget {
     required this.onCategoryChanged,
     required this.onRefresh,
   });
+  final bool standalone;
   final int? category;
   final String query;
   final ContentScope scope;
@@ -408,6 +413,7 @@ class _LibraryTab extends StatelessWidget {
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
+              if (!standalone)
               SliverToBoxAdapter(
                 child: ContentScopeSelector(
                   scope: scope,

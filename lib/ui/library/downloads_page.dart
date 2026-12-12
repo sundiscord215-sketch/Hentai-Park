@@ -40,8 +40,9 @@ import 'favorite_actions.dart';
 import 'recording_tile.dart';
 
 class DownloadsPage extends StatefulWidget {
-  const DownloadsPage({super.key, this.active = true});
+  const DownloadsPage({super.key, this.active = true, this.standalone = false});
   final bool active;
+  final bool standalone;
 
   @override
   State<DownloadsPage> createState() => DownloadsPageState();
@@ -226,11 +227,13 @@ class DownloadsPageState extends State<DownloadsPage> {
                     content: Text(tr('已开启"仅在 Wi-Fi 下下载"，连接 Wi-Fi 后自动继续')),
                     actions: [const SizedBox.shrink()],
                   ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: SectionTabs(),
-                ),
+                if (!widget.standalone)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: SectionTabs(),
+                  ),
                 _toolbar(context),
+                if (!widget.standalone)
                 ContentScopeSelector(
                   scope: _scope,
                   onChanged: (scope) => setState(() => _scope = scope),

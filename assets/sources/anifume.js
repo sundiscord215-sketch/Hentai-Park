@@ -19,6 +19,7 @@
       try { var w = frame.contentWindow; if (w && w.jwplayer) { w.jwplayer().play(true); } } catch (e) {}
       try { var d = frame.contentDocument.querySelector('.jw-icon-display'); if (d && !video()) d.click(); } catch (e) {}
       var v = video(); if (v) { try { v.muted = false; var r = v.play(); if (r && r.catch) r.catch(function(){}); } catch (e) {} } };
+    window.__pkSrc = function(){ var v = video(); return v ? (v.currentSrc || v.src || '') : ''; };
     function video(){ try { return frame && frame.contentDocument.querySelector('video'); } catch (e) { return null; } }
     function fmt(t){ if (!isFinite(t)) t = 0; t = Math.floor(t); var m = Math.floor(t / 60), s = t % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
     function mk(tag, css, html){ var e = document.createElement(tag); e.style.cssText = css; if (html) e.innerHTML = html; return e; }
@@ -145,7 +146,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.10', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.11', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,

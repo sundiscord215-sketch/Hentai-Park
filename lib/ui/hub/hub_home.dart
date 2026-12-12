@@ -8,10 +8,13 @@ import '../../engine/source_manager.dart';
 import '../history/history_page.dart';
 import '../jav/actress_cache.dart';
 import '../jav/actress_catalog_page.dart';
+import '../library/downloads_page.dart';
+import '../library/library_page.dart';
 import '../nav.dart';
 import '../theme.dart';
 import 'hub_style.dart';
 import 'section_tabs.dart';
+import 'standalone_page.dart';
 
 class HubGroup {
   const HubGroup(
@@ -172,7 +175,10 @@ class _HubHomeState extends State<HubHome> {
                     _shortcut(
                       Icons.history_rounded,
                       tr('历史'),
-                      () => Nav.push(context, const HistoryPage()),
+                      () => Nav.push(
+                        context,
+                        const StandalonePage(child: HistoryPage()),
+                      ),
                       filled: true,
                     ),
                     const SizedBox(width: 6),
@@ -185,13 +191,23 @@ class _HubHomeState extends State<HubHome> {
                     _shortcut(
                       Icons.download_rounded,
                       tr('下载'),
-                      () => ShellNav.goTab?.call(2),
+                      () => Nav.push(
+                        context,
+                        const StandalonePage(
+                          child: DownloadsPage(standalone: true),
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 6),
                     _shortcut(
                       Icons.star_outline_rounded,
                       tr('收藏'),
-                      () => ShellNav.goTab?.call(1),
+                      () => Nav.push(
+                        context,
+                        const StandalonePage(
+                          child: LibraryPage(standalone: true),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -210,10 +226,18 @@ class _HubHomeState extends State<HubHome> {
                         icon: groups[i].icon,
                         title: tr(groups[i].title),
                         subtitle: '${groups[i].sources.length}',
-                        onTap: () => Nav.push(
-                          context,
-                          HubGroupPage(group: groups[i]),
-                        ),
+                        onTap: () {
+                          final sm = SourceManager.instance;
+                          final keys = [
+                            for (final k in groups[i].sources)
+                              if (sm.manifest(k) != null) k,
+                          ];
+                          if (keys.length == 1) {
+                            Nav.openSource(context, keys.first);
+                          } else {
+                            Nav.push(context, HubGroupPage(group: groups[i]));
+                          }
+                        },
                       ),
                   ],
                 ),
