@@ -24,14 +24,14 @@
   const NAMESPACES = { artist: 'ศิลปิน', character: 'ตัวละคร', genre: 'ประเภท', language: 'ภาษา', category: 'หมวดหมู่' };
 
   Park.register({
-    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.0.2', minAppVersion: '0.9.2',
+    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.0.3', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#14B8A6',
     description: 'โดจินแปลไทย (miku-doujin.com)',
     homepage: ORIGIN, language: 'th',
     domains: ['miku-doujin.com'],
     linkPatterns: ['https?://(?:www\\.)?miku-doujin\\.com/([a-z0-9]{3,12})/?'],
     imageHeaders: { Referer: ORIGIN + '/' },
-    network: { mode: 'auto' },
+    network: { mode: 'browser', origin: 'https://miku-doujin.com', vpnHint: true },
     defaultFeed: 'latest',
     feeds: [{ key: 'latest', label: 'ล่าสุด' }],
     searchHint: 'ค้นหาจากชื่อเรื่อง หรือพิมพ์ artist:ชื่อ / genre:ชื่อ / category:ชื่อ',

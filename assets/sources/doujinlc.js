@@ -53,14 +53,14 @@
   const decode = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
 
   Park.register({
-    key: 'doujinlc', name: 'Doujin-LC', version: '0.0.1', minAppVersion: '0.9.2',
+    key: 'doujinlc', name: 'Doujin-LC', version: '0.0.2', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#F0508C',
     description: 'โดจินแปลไทย (doujin-lc.net)',
     homepage: ORIGIN, language: 'th',
     domains: ['doujin-lc.net'],
     linkPatterns: ['https?://(?:www\\.)?doujin-lc\\.net/doujin/([A-Za-z0-9%._~-]+)'],
     imageHeaders: { Referer: ORIGIN + '/' },
-    network: { mode: 'auto' },
+    network: { mode: 'browser', origin: 'https://doujin-lc.net', vpnHint: true },
     defaultFeed: 'latest',
     feeds: [
       { key: 'latest', label: 'ล่าสุด' },
