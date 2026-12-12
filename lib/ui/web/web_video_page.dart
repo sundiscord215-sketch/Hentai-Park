@@ -7,7 +7,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:gal/gal.dart';
 import 'package:path/path.dart' as pth;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
@@ -19,6 +18,7 @@ import '../../core/localization.dart';
 import '../../core/models.dart';
 import '../../core/settings.dart';
 import '../../core/storage.dart';
+import '../../library/downloads.dart';
 import '../../engine/age_confirmation.dart';
 import '../../engine/browser_interaction.dart';
 import '../../engine/desktop_shutdown.dart';
@@ -89,6 +89,8 @@ class _WebVideoPageState extends State<WebVideoPage>
   bool _fullscreen = false;
   bool _found = false;
   bool _downloading = false;
+  double? _dlProgress;
+  bool _qualityLogged = false;
   String? _episode;
   bool _uiShown = false;
   bool _stalled = false;
@@ -262,6 +264,7 @@ class _WebVideoPageState extends State<WebVideoPage>
         _stalled = false;
         _srcLogged = false;
         _kicked = false;
+        _qualityLogged = false;
         _progress = 0;
       });
       await _release(old, id, oldEnvironment, oldProfile);
@@ -423,6 +426,11 @@ class _WebVideoPageState extends State<WebVideoPage>
         if (st is! Map) return;
         final shown = st['ui'] == true;
         if (shown != _uiShown) setState(() => _uiShown = shown);
+        final ql = (st['ql'] as num? ?? 0).toInt();
+        if (!_qualityLogged && ql > 0) {
+          _qualityLogged = true;
+          _log('ready', stage: 'page', status: ql);
+        }
         final src = '${st['src'] ?? ''}';
         final ready = (st['rs'] as num? ?? 0) >= 2;
         mediaTries++;
@@ -701,8 +709,16 @@ class _WebVideoPageState extends State<WebVideoPage>
     final c = _controller;
     final policy = _policy;
     if (c == null || policy == null || _downloading) return;
-    setState(() => _downloading = true);
-    File? file;
+    final chapters = _chapters;
+    final index = _episodeIndex;
+    final episode = index >= 0 && index < chapters.length
+        ? chapters[index]
+        : Chapter(_episode ?? widget.episodeId ?? '_', widget.work.title);
+    setState(() {
+      _downloading = true;
+      _dlProgress = null;
+    });
+    File? part;
     try {
       final raw = await c.evaluateJavascript(
         source: 'window.__pkSrc ? window.__pkSrc() : ""',
@@ -713,18 +729,20 @@ class _WebVideoPageState extends State<WebVideoPage>
         return;
       }
       if (mounted) context.toast('กำลังดาวน์โหลด…');
-      final title = widget.work.title
-          .replaceAll(RegExp(r'[^\w\u0E00-\u0E7F -]'), '')
-          .trim();
-      file = File(
-        pth.join(
-          AppPaths.cache.path,
-          '${title.isEmpty ? 'video' : title}-${DateTime.now().millisecondsSinceEpoch}.mp4',
-        ),
-      );
+      final manager = DownloadManager.instance;
+      final item = widget.work.toItem();
+      final dir = manager.webVideoDirectory(item, episode);
+      await dir.create(recursive: true);
+      final target = File(pth.join(dir.path, 'video_web.mp4'));
+      part = File('${target.path}.part');
       await Dio().download(
         uri.toString(),
-        file.path,
+        part.path,
+        onReceiveProgress: (done, total) {
+          if (mounted && total > 0) {
+            setState(() => _dlProgress = done / total);
+          }
+        },
         options: Options(
           headers: {
             'Referer': '${policy.url.scheme}://${policy.url.host}/',
@@ -733,21 +751,28 @@ class _WebVideoPageState extends State<WebVideoPage>
           receiveTimeout: const Duration(minutes: 30),
         ),
       );
-      var granted = await Gal.hasAccess(toAlbum: true);
-      if (!granted) granted = await Gal.requestAccess(toAlbum: true);
-      if (!granted) {
-        if (mounted) context.toast('ต้องอนุญาตการเข้าถึงแกลเลอรีเพื่อบันทึกวิดีโอ');
-        return;
+      if (await part.length() == 0) throw const FileSystemException('empty');
+      if (await target.exists()) await target.delete();
+      await part.rename(target.path);
+      part = null;
+      final ok = manager.registerWebVideo(item, episode, target);
+      if (mounted) {
+        context.toast(
+          ok ? 'บันทึกในแอปแล้ว ดูได้ที่หน้าดาวน์โหลด' : 'ดาวน์โหลดไม่สำเร็จ',
+        );
       }
-      await Gal.putVideo(file.path, album: 'HentaiPark');
-      if (mounted) context.toast('บันทึกลงแกลเลอรีแล้ว');
     } catch (_) {
       if (mounted) context.toast('ดาวน์โหลดไม่สำเร็จ');
     } finally {
       try {
-        await file?.delete();
+        await part?.delete();
       } catch (_) {}
-      if (mounted) setState(() => _downloading = false);
+      if (mounted) {
+        setState(() {
+          _downloading = false;
+          _dlProgress = null;
+        });
+      }
     }
   }
 
@@ -778,7 +803,10 @@ class _WebVideoPageState extends State<WebVideoPage>
               ? const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    value: _dlProgress,
+                  ),
                 )
               : const Icon(Icons.download_rounded),
         ),

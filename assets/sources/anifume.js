@@ -20,6 +20,23 @@
       try { var d = frame.contentDocument.querySelector('.jw-icon-display'); if (d && !video()) d.click(); } catch (e) {}
       var v = video(); if (v) { try { v.muted = false; var r = v.play(); if (r && r.catch) r.catch(function(){}); } catch (e) {} } };
     window.__pkSrc = function(){ var v = video(); return v ? (v.currentSrc || v.src || '') : ''; };
+    function jw(){ try { var w = frame && frame.contentWindow; return w && w.jwplayer ? w.jwplayer() : null; } catch (e) { return null; } }
+    function levels(){ try { var j = jw(); var l = j && j.getQualityLevels ? j.getQualityLevels() : null; return l && l.length ? l : []; } catch (e) { return []; } }
+    function curLevel(){ try { var j = jw(); return j && j.getCurrentQuality ? j.getCurrentQuality() : 0; } catch (e) { return 0; } }
+    function closeMenu(){ if (ui.menu) { ui.menu.remove(); ui.menu = null; } }
+    function toggleMenu(){
+      if (ui.menu) { closeMenu(); return; }
+      var l = levels(); if (l.length < 2) return;
+      var cur = curLevel();
+      ui.menu = mk('div', 'position:absolute;right:12px;bottom:56px;background:rgba(28,28,30,.96);border:1px solid #48484A;border-radius:8px;overflow:hidden;pointer-events:auto;');
+      l.forEach(function(lv, i){
+        var row = mk('div', 'padding:10px 18px;font-size:13px;color:' + (i === cur ? P : '#F2F2F7') + ';');
+        row.textContent = lv.label || ('Q' + i);
+        row.addEventListener('click', function(e){ e.stopPropagation(); try { jw().setCurrentQuality(i); } catch (x) {} closeMenu(); bump(); });
+        ui.menu.appendChild(row);
+      });
+      ui.box.appendChild(ui.menu);
+    }
     function video(){ try { return frame && frame.contentDocument.querySelector('video'); } catch (e) { return null; } }
     function fmt(t){ if (!isFinite(t)) t = 0; t = Math.floor(t); var m = Math.floor(t / 60), s = t % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
     function mk(tag, css, html){ var e = document.createElement(tag); e.style.cssText = css; if (html) e.innerHTML = html; return e; }
@@ -36,7 +53,8 @@
       ui.box.style.opacity = on ? '1' : '0';
       ui.box.style.visibility = on ? 'visible' : 'hidden';
       clearTimeout(hideTimer);
-      var vv = video(); if (on) hideTimer = setTimeout(function(){ if (!drag) setShown(false); }, vv && !vv.paused ? 2000 : 3500);
+      if (!on) closeMenu();
+      var vv = video(); if (on) hideTimer = setTimeout(function(){ if (!drag && !ui.menu) setShown(false); }, vv && !vv.paused ? 2000 : 3500);
     }
     function bump(){ if (shown) setShown(true); }
     function btn(html, css, fn){
@@ -77,6 +95,8 @@
       ui.bar.addEventListener('click', function(e){ e.stopPropagation(); var v = video(); if (v && v.duration) v.currentTime = ratio(e) * v.duration; bump(); });
       ui.dur = mk('span', 'min-width:38px;text-align:right;', '00:00');
       bot.appendChild(ui.cur); bot.appendChild(ui.bar); bot.appendChild(ui.dur);
+      ui.q = btn('HD', 'min-width:44px;height:44px;font-size:13px;display:none;', function(){ toggleMenu(); });
+      bot.appendChild(ui.q);
       bot.appendChild(btn('<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F2F2F7" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>', 'width:44px;height:44px;', function(){ window.__pkCmd = 'fs'; }));
       ui.box.appendChild(bot);
       ui.layer.appendChild(ui.box);
@@ -93,6 +113,12 @@
           fd.head.appendChild(cs);
         }
       } catch (e) {}
+      var lv = levels();
+      if (ui.q) {
+        ui.q.style.display = lv.length > 1 ? 'flex' : 'none';
+        var c0 = lv[curLevel()];
+        if (lv.length > 1 && c0 && c0.label) ui.q.textContent = c0.label;
+      }
       var v = video();
       var ready = !!v && v.readyState >= 3;
       ui.spin.style.display = ready || !v ? (v ? 'none' : 'block') : 'block';
@@ -105,7 +131,7 @@
         ui.dur.textContent = fmt(v.duration);
         ui.play.innerHTML = icon(v.paused ? 'play' : 'pause');
       }
-      window.__pkState = { ex: v ? 1 : 0, ui: shown, src: v ? (v.currentSrc || v.src || '') : '', rs: v ? v.readyState : -1, ns: v ? v.networkState : -1, err: v && v.error ? v.error.code : 0, paused: v ? v.paused : true, t: v ? v.currentTime : 0 };
+      window.__pkState = { ql: lv.length, ex: v ? 1 : 0, ui: shown, src: v ? (v.currentSrc || v.src || '') : '', rs: v ? v.readyState : -1, ns: v ? v.networkState : -1, err: v && v.error ? v.error.code : 0, paused: v ? v.paused : true, t: v ? v.currentTime : 0 };
     }
     function fit() {
       var list = document.querySelectorAll('iframe');
@@ -146,7 +172,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.11', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.12', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,

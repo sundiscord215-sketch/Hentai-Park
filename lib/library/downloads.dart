@@ -774,6 +774,40 @@ class DownloadManager extends ChangeNotifier {
       : deleteChapters(task.uid, List.of(task.deletingChapters!));
 
   /// Registers an already complete task (local imports).
+  /// Where an episode saved from a web player (no native video source) is stored.
+  Directory webVideoDirectory(WorkItem item, Chapter episode) {
+    final base =
+        _tasks[item.uid]?.dir.path ??
+        p.join(root.path, safeFileName(item.source), safeFileName(item.id));
+    return Directory(p.join(base, 'episode_${safeFileName(episode.id)}'));
+  }
+
+  /// Records an already downloaded file as a finished video episode so it shows in the
+  /// downloads page and plays offline. Returns false if the work has a different media type.
+  bool registerWebVideo(WorkItem item, Chapter episode, File file) {
+    final existing = _tasks[item.uid];
+    if (existing != null && existing.media != DownloadMedia.video) return false;
+    final t =
+        existing ??
+        DownloadTask(
+          item: item,
+          chapters: [episode],
+          media: DownloadMedia.video,
+          videoQuality: 0,
+        );
+    if (!t.chapters.any((c) => c.id == episode.id)) t.chapters.add(episode);
+    t.videoFiles[episode.id] = p.relative(file.path, from: t.dir.path);
+    t.completed.add(episode.id);
+    t.total = t.chapters.length * 1000;
+    t.done = t.total;
+    t.bytes += file.lengthSync();
+    t.status = DownloadStatus.done;
+    t.error = null;
+    _tasks[item.uid] = t;
+    _save([t]);
+    return true;
+  }
+
   void addCompleted(DownloadTask t) {
     if (hasRestoreFailure(t.uid)) {
       throw SourceError('CONFIG', '下载记录恢复失败，请前往下载页处理');
