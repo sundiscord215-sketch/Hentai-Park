@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 
@@ -104,6 +105,22 @@ class _LogsPageState extends State<_LogsPage> {
           onPressed: () => setState(() {
             _report = _build(_mode);
           }),
+        ),
+        IconButton(
+          tooltip: tr('复制日志'),
+          icon: const Icon(Icons.copy_rounded),
+          onPressed: () async {
+            try {
+              final text = await _build(_mode, export: true);
+              await Clipboard.setData(ClipboardData(text: text));
+              if (!context.mounted) return;
+              context.toast(tr('已复制日志'));
+            } catch (_) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(tr('日志导出失败'))));
+            }
+          },
         ),
         IconButton(
           tooltip: tr('导出诊断日志'),

@@ -51,10 +51,11 @@ class AppLog {
     } catch (error) {
       _logStorageError(error);
     }
-    _persistent = preferences is Map && preferences['persistent'] == true;
-    final debug = preferences is Map && preferences['debugNextLaunch'] == true;
+    // Custom build: always record debug-level logs, persisted across launches.
+    _persistent = !(preferences is Map && preferences['persistent'] == false);
+    const debug = true;
     debugEnabled = debug;
-    startupDebugNotice = debug;
+    startupDebugNotice = false;
     debugNextLaunch = false;
     try {
       if (debug) await _savePreferences();
