@@ -96,6 +96,7 @@ class _WebVideoPageState extends State<WebVideoPage>
   bool _stalled = false;
   bool _srcLogged = false;
   bool _kicked = false;
+  bool _autoPlayed = false;
 
   List<Chapter> get _chapters => widget.work.chapters ?? const <Chapter>[];
 
@@ -103,6 +104,11 @@ class _WebVideoPageState extends State<WebVideoPage>
     final id = _episode ?? widget.episodeId;
     final i = id == null ? -1 : _chapters.indexWhere((c) => c.id == id);
     return i < 0 && _chapters.isNotEmpty ? 0 : i;
+  }
+
+  String get _episodeTitle {
+    final i = _episodeIndex;
+    return i >= 0 && i < _chapters.length ? _chapters[i].title : '';
   }
 
   void _step(int delta) {
@@ -265,6 +271,7 @@ class _WebVideoPageState extends State<WebVideoPage>
         _srcLogged = false;
         _kicked = false;
         _qualityLogged = false;
+        _autoPlayed = false;
         _progress = 0;
       });
       await _release(old, id, oldEnvironment, oldProfile);
@@ -438,6 +445,14 @@ class _WebVideoPageState extends State<WebVideoPage>
           _srcLogged = true;
           final uri = Uri.tryParse(src);
           if (uri != null && uri.host.isNotEmpty) _log('hit', stage: 'page', uri: uri);
+        }
+        if (!_autoPlayed && ready) {
+          _autoPlayed = true;
+          if (st['paused'] == true) {
+            await controller.evaluateJavascript(
+              source: 'window.__pkPlay && window.__pkPlay()',
+            );
+          }
         }
         if (ready || (st['t'] as num? ?? 0) > 0) {
           mediaTries = 0;
@@ -719,6 +734,9 @@ class _WebVideoPageState extends State<WebVideoPage>
       _dlProgress = null;
     });
     File? part;
+    var began = false;
+    var lastTick = DateTime.now();
+    final item = widget.work.toItem();
     try {
       final raw = await c.evaluateJavascript(
         source: 'window.__pkSrc ? window.__pkSrc() : ""',
@@ -730,7 +748,11 @@ class _WebVideoPageState extends State<WebVideoPage>
       }
       if (mounted) context.toast('กำลังดาวน์โหลด…');
       final manager = DownloadManager.instance;
-      final item = widget.work.toItem();
+      if (!manager.beginWebVideo(item, episode)) {
+        if (mounted) context.toast('ดาวน์โหลดไม่สำเร็จ');
+        return;
+      }
+      began = true;
       final dir = manager.webVideoDirectory(item, episode);
       await dir.create(recursive: true);
       final target = File(pth.join(dir.path, 'video_web.mp4'));
@@ -739,8 +761,13 @@ class _WebVideoPageState extends State<WebVideoPage>
         uri.toString(),
         part.path,
         onReceiveProgress: (done, total) {
-          if (mounted && total > 0) {
-            setState(() => _dlProgress = done / total);
+          if (total > 0) {
+            final now = DateTime.now();
+            if (now.difference(lastTick).inMilliseconds > 400) {
+              lastTick = now;
+              DownloadManager.instance.progressWebVideo(item, done / total);
+              if (mounted) setState(() => _dlProgress = done / total);
+            }
           }
         },
         options: Options(
@@ -762,6 +789,7 @@ class _WebVideoPageState extends State<WebVideoPage>
         );
       }
     } catch (_) {
+      if (began) DownloadManager.instance.failWebVideo(item, episode);
       if (mounted) context.toast('ดาวน์โหลดไม่สำเร็จ');
     } finally {
       try {
@@ -900,6 +928,14 @@ class _WebVideoPageState extends State<WebVideoPage>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (policy?.script != null) _episodeBar(),
+              if (policy?.script != null && _episodeTitle.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Text(
+                    _episodeTitle,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
               VideoDetails(work: widget.work, showRelated: false),
             ],
           ),

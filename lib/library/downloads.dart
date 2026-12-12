@@ -782,6 +782,52 @@ class DownloadManager extends ChangeNotifier {
     return Directory(p.join(base, 'episode_${safeFileName(episode.id)}'));
   }
 
+  /// Adds the episode to the downloads page right away as a running download.
+  bool beginWebVideo(WorkItem item, Chapter episode) {
+    final existing = _tasks[item.uid];
+    if (existing != null && existing.media != DownloadMedia.video) return false;
+    final t =
+        existing ??
+        DownloadTask(
+          item: item,
+          chapters: [episode],
+          media: DownloadMedia.video,
+          videoQuality: 0,
+        );
+    if (!t.chapters.any((c) => c.id == episode.id)) t.chapters.add(episode);
+    t.status = DownloadStatus.running;
+    t.total = t.chapters.length * 1000;
+    t.done = t.completed.length * 1000;
+    t.error = null;
+    _tasks[item.uid] = t;
+    _save([t]);
+    return true;
+  }
+
+  void progressWebVideo(WorkItem item, double fraction) {
+    final t = _tasks[item.uid];
+    if (t == null || t.status != DownloadStatus.running) return;
+    t.total = t.chapters.length * 1000;
+    t.done = t.completed.length * 1000 + (fraction.clamp(0, 1) * 999).round();
+    _notifyProgress(t);
+  }
+
+  void failWebVideo(WorkItem item, Chapter episode) {
+    final t = _tasks[item.uid];
+    if (t == null) return;
+    if (!t.completed.contains(episode.id)) {
+      t.chapters.removeWhere((c) => c.id == episode.id);
+    }
+    if (t.chapters.isEmpty) {
+      unawaited(delete(item.uid));
+      return;
+    }
+    t.status = DownloadStatus.done;
+    t.total = t.chapters.length * 1000;
+    t.done = t.total;
+    _save([t]);
+  }
+
   /// Records an already downloaded file as a finished video episode so it shows in the
   /// downloads page and plays offline. Returns false if the work has a different media type.
   bool registerWebVideo(WorkItem item, Chapter episode, File file) {
