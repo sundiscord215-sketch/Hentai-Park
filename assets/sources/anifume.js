@@ -21,7 +21,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.2', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.3', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,
@@ -97,11 +97,41 @@
       };
     },
 
-    // No direct media is resolved: the players are embedded from other hosts that refuse to open outside
-    // the site. Declaring `videos` (always UNSUPPORTED) keeps the native episode list and makes the app fall
-    // back to webVideo for playback.
-    async videos() {
-      throw Park.error('UNSUPPORTED', 'เล่นผ่านหน้าเว็บในแอป');
+    // Resolve the real mp4 behind the site's embedded jwplayer page so the app can play it natively
+    // (no site page, no ads). If anything is missing, fall back to the web player (UNSUPPORTED).
+    async videos(value, episodeId) {
+      const id = idOf(value);
+      let ep = episodeId && episodeId !== '_' ? String(episodeId) : '';
+      if (!ep) {
+        const d = await this.detail(id);
+        ep = d.chapters?.[0]?.id || '';
+      }
+      if (!ep || !TOKEN.test(ep)) throw missing();
+      const pageUrl = `${ORIGIN}/${id}/${ep}`;
+      const page = await this.http.text(pageUrl, { timeout: 20000, headers: { Referer: ORIGIN + '/' } });
+      const clean = (t) => String(t).replace(/\\\//g, '/').replace(/&amp;/g, '&');
+      const html = clean(page);
+      const frames = [];
+      const re = /<iframe[^>]+src=["']([^"']*\/player\/[^"']*)["']/gi;
+      let m;
+      while ((m = re.exec(html))) frames.push(absolute(m[1]));
+      const results = [];
+      for (const frame of frames.slice(0, 2)) {
+        if (!frame) continue;
+        let body = '';
+        try { body = clean(await this.http.text(frame, { timeout: 20000, headers: { Referer: pageUrl } })); } catch (_) { continue; }
+        const found = body.match(/https?:\/\/[^"'\s<>\\]+?\.mp4[^"'\s<>\\]*/i) || body.match(/\/\/[^"'\s<>\\]+?\.mp4[^"'\s<>\\]*/i);
+        if (!found) continue;
+        let url = found[0];
+        if (url.startsWith('//')) url = 'https:' + url;
+        url = url.replace(/^http:/, 'https:');
+        results.push({
+          url, quality: 720, label: results.length ? 'สำรอง' : 'หลัก',
+          headers: { Referer: ORIGIN + '/' }, preferred: results.length === 0,
+        });
+      }
+      if (!results.length) throw Park.error('UNSUPPORTED', 'เล่นผ่านหน้าเว็บในแอป');
+      return results;
     },
 
     async webVideo(value, episodeId) {
