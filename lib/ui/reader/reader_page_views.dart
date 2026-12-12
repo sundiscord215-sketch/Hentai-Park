@@ -81,7 +81,10 @@ mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
           scrollOffsetController: _offsets,
           initialScrollIndex: _page,
           minCacheExtent: MediaQuery.sizeOf(context).height * 2,
-          physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+          // Always scrollable so a short single-page chapter can still be pulled to the next one.
+          physics: _zoomed
+              ? const NeverScrollableScrollPhysics()
+              : const AlwaysScrollableScrollPhysics(),
           itemCount: pages.length + 1,
           itemBuilder: (context, i) {
             if (i == pages.length) {

@@ -235,12 +235,32 @@
     {
       "key": "nekopost",
       "name": "Nekopost",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "minAppVersion": "0.9.2",
       "type": "comic",
       "category": "other",
       "file": "nekopost.js",
       "description": "มังงะแปลไทย (nekopost.net)"
+    },
+    {
+      "key": "mangadex",
+      "name": "MangaDex",
+      "version": "0.0.1",
+      "minAppVersion": "0.9.2",
+      "type": "comic",
+      "category": "other",
+      "file": "mangadex.js",
+      "description": "มังงะหลายภาษา (mangadex.org)"
+    },
+    {
+      "key": "toonz",
+      "name": "Toonz",
+      "version": "0.0.1",
+      "minAppVersion": "0.9.2",
+      "type": "comic",
+      "category": "other",
+      "file": "toonz.js",
+      "description": "Manhwa / Manga ภาษาอังกฤษ (toonz.to)"
     },
     {
       "key": "upmanga",

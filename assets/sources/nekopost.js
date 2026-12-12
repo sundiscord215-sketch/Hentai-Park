@@ -136,11 +136,33 @@
     return utf8(Uint8Array.from(out.slice(0, out.length - pad)));
   };
 
+  const GENRES = [
+    ['action', 'Action'], ['adventure', 'Adventure'], ['comedy', 'Comedy'], ['drama', 'Drama'],
+    ['fantasy', 'Fantasy'], ['harem', 'Harem'], ['horror', 'Horror'], ['isekai', 'Isekai'],
+    ['mystery', 'Mystery'], ['romance', 'Romance'], ['sci_fi', 'Sci-Fi'], ['school_life', 'School Life'],
+    ['seinen', 'Seinen'], ['shoujo', 'Shoujo'], ['shounen', 'Shounen'], ['slice_of_life', 'Slice of Life'],
+    ['yaoi', 'Yaoi (วาย)'], ['yuri', 'Yuri'],
+  ];
+  const TYPES = [
+    { value: 'm', label: 'มังงะ' },
+    { value: 'c', label: 'คอมมิค / เว็บตูน' },
+  ];
+  const FILTERS = [
+    { key: 'type', label: 'ประเภท', type: 'select', default: 'm', values: TYPES },
+    { key: 'genre', label: 'แท็ก / หมวดหมู่', type: 'multi', values: GENRES.map(([value, label]) => ({ value, label })) },
+  ];
+  const pick = (opts) => {
+    const o = opts || {};
+    const type = TYPES.some((t) => t.value === o.type) ? o.type : 'm';
+    const known = new Set(GENRES.map((g) => g[0]));
+    const genre = (Array.isArray(o.genre) ? o.genre : o.genre ? [o.genre] : []).map(String).filter((g) => known.has(g));
+    return { type, genre };
+  };
   const cover = (pid, file) => `${IMG}${pid}/${file || pid + '_cover.jpg'}`;
   const headers = { Referer: ORIGIN + '/', Origin: ORIGIN };
 
   Park.register({
-    key: 'nekopost', name: 'Nekopost', version: '0.0.1', minAppVersion: '0.9.2',
+    key: 'nekopost', name: 'Nekopost', version: '0.0.2', minAppVersion: '0.9.2',
     type: 'comic', category: 'other', color: '#F59E0B',
     description: 'มังงะแปลไทย (nekopost.net)',
     homepage: ORIGIN, language: 'th',
@@ -150,8 +172,10 @@
     defaultFeed: 'latest',
     feeds: [
       { key: 'latest', label: 'อัปเดตล่าสุด' },
-      { key: 'random', label: 'สุ่มเรื่อง' },
+      { key: 'random', label: 'สุ่มเรื่อง', options: FILTERS },
+      { key: 'browse', label: 'เลือกตามหมวด', options: FILTERS },
     ],
+    searchFilters: FILTERS,
     searchHint: 'ค้นหาจากชื่อเรื่อง ผู้แต่ง หรือกลุ่มแปล',
 
     async post(path, json) {
@@ -160,9 +184,11 @@
       return res;
     },
 
-    async feed(key, { page: p = 1 } = {}) {
+    async feed(key, { page: p = 1, options } = {}) {
       const n = page(p);
-      if (key === 'random') return this.search({ keyword: '', page: n, order: 'random' });
+      if (key === 'random' || key === 'browse') {
+        return this.search({ keyword: '', page: n, filters: options, order: 'random' });
+      }
       const res = await this.post('/api/project/latest', { type: 'm', paging: { pageNo: n, pageSize: SIZE } });
       const rows = (res.json() || {}).listChapter || [];
       const seen = new Set();
@@ -176,11 +202,13 @@
       return { items, page: n, hasNext: rows.length >= SIZE };
     },
 
-    async search({ keyword = '', page: p = 1, order = 'update' } = {}) {
+    async search({ keyword = '', page: p = 1, filters, order = 'update' } = {}) {
       const n = page(p);
       const q = String(keyword).trim();
-      if (!q && order !== 'random') return this.feed('latest', { page: n });
-      const body = { projectType: 'm', status: 0, paging: { pageNo: n, pageSize: SIZE } };
+      const f = pick(filters);
+      if (!q && order !== 'random' && !f.genre.length && f.type === 'm') return this.feed('latest', { page: n });
+      const body = { projectType: f.type, status: 0, paging: { pageNo: n, pageSize: SIZE } };
+      if (f.genre.length) body.genre = f.genre;
       if (q) body.keyword = q; else body.orderBy = 'random';
       const res = await this.post('/api/project/search', body);
       const rows = (res.json() || {}).listProject || [];
@@ -202,6 +230,11 @@
         .filter((c) => c && c.ChapterID && (c.Status === undefined || c.Status === 1))
         .map((c) => ({ id: String(c.ChapterID), title: `ตอนที่ ${c.ChapterNo}${c.ChapterName ? ' ' + c.ChapterName : ''}`.trim() }))
         .reverse();
+      const groups = [];
+      for (const name of [proj.editorName, ...list.map((c) => c && c.ProviderName)]) {
+        const g = String(name || '').trim();
+        if (g && !groups.some((t) => t.name === g)) groups.push({ name: g, keyword: g });
+      }
       const people = [];
       for (const [label, name] of [['ผู้แต่ง', proj.authorName], ['ผู้วาด', proj.artistName]]) {
         if (name && !people.some((t) => t.name === name)) people.push({ name: String(name) });
@@ -210,7 +243,10 @@
         id, title: String(proj.projectName), url: `${ORIGIN}/manga/${id}`,
         cover: cover(id), mediaKind: 'comic', language: 'thai',
         description: String(proj.info || '').trim(),
-        tags: people.length ? [{ namespace: 'author', label: 'ผู้แต่ง', tags: people }] : [],
+        tags: [
+          ...(people.length ? [{ namespace: 'author', label: 'ผู้แต่ง', tags: people }] : []),
+          ...(groups.length ? [{ namespace: 'group', label: 'กลุ่มแปล', tags: groups }] : []),
+        ],
         chapters: chapters.length ? chapters : null,
       };
     },
