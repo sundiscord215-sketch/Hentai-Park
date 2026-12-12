@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../../engine/source_manager.dart';
 import '../../library/download_selection.dart';
 import '../../library/downloads.dart';
+import '../../library/web_video_batch.dart';
 import '../kit/adaptive_sheet.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -25,7 +26,7 @@ Future<void> downloadWork(
     return;
   }
   final existing = manager.task(item.uid);
-  if (existing != null) {
+  if (existing != null && !WebVideoBatch.supports(item.source)) {
     final confirmed = await confirmAction(
       context,
       title: tr('移除下载项'),
@@ -108,6 +109,22 @@ Future<void> downloadEpisodes(
   if (episodes.isEmpty) return;
   if (DownloadManager.instance.hasRestoreFailure(item.uid)) {
     context.toast(tr('下载记录恢复失败，请前往下载页处理'));
+    return;
+  }
+  if (WebVideoBatch.supports(item.source)) {
+    if (WebVideoBatch.instance.running) {
+      context.toast('กำลังดาวน์โหลดอยู่ รอให้เสร็จก่อน');
+      return;
+    }
+    context.toast('เริ่มดาวน์โหลด ${episodes.length} ตอน ดูความคืบหน้าได้ที่หน้าดาวน์โหลด');
+    final saved = await WebVideoBatch.instance.run(detail, episodes);
+    if (context.mounted) {
+      context.toast(
+        saved == episodes.length
+            ? 'ดาวน์โหลดครบ $saved ตอนแล้ว'
+            : 'ดาวน์โหลดสำเร็จ $saved จาก ${episodes.length} ตอน',
+      );
+    }
     return;
   }
   final sources = await guarded(

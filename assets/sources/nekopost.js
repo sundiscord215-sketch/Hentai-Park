@@ -1,0 +1,241 @@
+/* Nekopost (nekopost.net) — Thai manga. Checked on the live site 2026-12-13:
+ * POST /api/project/latest {type:'m',paging}, POST /api/project/search {projectType:'m',keyword,status:0,paging},
+ * POST /api/project/detail2 {pid}, POST /api/handler/cinfo {p,c} (answer is CryptoJS passphrase AES, "Salted__"),
+ * page images https://www.osemocphoto.com/collectManga/<pid>/<chapterId>/<name>. NOT run inside the app yet. */
+(function () {
+  const ORIGIN = 'https://www.nekopost.net';
+  const IMG = 'https://www.osemocphoto.com/collectManga/';
+  const PASS = 'AeyTest';
+  const SIZE = 20;
+  const missing = () => Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
+  const bad = () => Park.error('PARSE', 'เว็บส่งข้อมูลที่อ่านไม่ได้');
+  const num = (v) => { const s = String(v ?? ''); if (!/^\d{1,12}$/.test(s)) throw missing(); return s; };
+  const page = (v) => Math.max(1, Math.floor(Number(v) || 1));
+
+  // ---- minimal MD5 / AES-256-CBC decrypt over byte arrays (the response is CryptoJS passphrase format) ----
+  const md5 = (bytes) => {
+    const K = [], S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+    const n = bytes.length, total = (((n + 8) >> 6) + 1) << 6, m = new Uint8Array(total);
+    m.set(bytes); m[n] = 0x80;
+    const bits = n * 8;
+    for (let i = 0; i < 4; i++) m[total - 8 + i] = (bits >>> (8 * i)) & 255;
+    m[total - 4] = Math.floor(bits / 4294967296) & 255;
+    let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+    for (let o = 0; o < total; o += 64) {
+      const M = [];
+      for (let i = 0; i < 16; i++) M[i] = m[o + 4 * i] | (m[o + 4 * i + 1] << 8) | (m[o + 4 * i + 2] << 16) | (m[o + 4 * i + 3] << 24);
+      let A = a0, B = b0, C = c0, D = d0;
+      for (let i = 0; i < 64; i++) {
+        let F, g;
+        if (i < 16) { F = (B & C) | (~B & D); g = i; }
+        else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+        else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+        else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+        F = (F + A + K[i] + M[g]) | 0;
+        A = D; D = C; C = B;
+        const s = S[(i >> 4) * 4 + (i % 4)];
+        B = (B + ((F << s) | (F >>> (32 - s)))) | 0;
+      }
+      a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+    }
+    const out = new Uint8Array(16);
+    [a0, b0, c0, d0].forEach((v, i) => { for (let j = 0; j < 4; j++) out[i * 4 + j] = (v >>> (8 * j)) & 255; });
+    return out;
+  };
+  const SBOX = new Uint8Array(256), INV = new Uint8Array(256);
+  (function () {
+    let p = 1, q = 1;
+    do {
+      p = p ^ ((p << 1) & 255) ^ (p & 0x80 ? 0x1b : 0);
+      q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255; if (q & 0x80) q ^= 0x09;
+      const x = q ^ ((q << 1) | (q >> 7)) ^ ((q << 2) | (q >> 6)) ^ ((q << 3) | (q >> 5)) ^ ((q << 4) | (q >> 4));
+      SBOX[p] = (x ^ 0x63) & 255;
+    } while (p !== 1);
+    SBOX[0] = 0x63;
+    for (let i = 0; i < 256; i++) INV[SBOX[i]] = i;
+  })();
+  const xt = (x) => ((x << 1) ^ (x & 0x80 ? 0x1b : 0)) & 255;
+  const mul = (x, y) => { let r = 0; while (y) { if (y & 1) r ^= x; x = xt(x); y >>= 1; } return r; };
+  const expand = (key) => {
+    const nk = key.length / 4, rounds = nk + 6, w = [];
+    for (let i = 0; i < nk; i++) w[i] = [key[4 * i], key[4 * i + 1], key[4 * i + 2], key[4 * i + 3]];
+    let rc = 1;
+    for (let i = nk; i < 4 * (rounds + 1); i++) {
+      let t = w[i - 1].slice();
+      if (i % nk === 0) { t = [SBOX[t[1]] ^ rc, SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]]; rc = xt(rc); }
+      else if (nk > 6 && i % nk === 4) t = t.map((b) => SBOX[b]);
+      w[i] = w[i - nk].map((b, j) => b ^ t[j]);
+    }
+    return { w, rounds };
+  };
+  const decryptBlock = (blk, ks) => {
+    const s = Array.from(blk);
+    const add = (r) => { for (let c = 0; c < 4; c++) for (let j = 0; j < 4; j++) s[4 * c + j] ^= ks.w[4 * r + c][j]; };
+    add(ks.rounds);
+    for (let r = ks.rounds - 1; r >= 0; r--) {
+      const t = s.slice();
+      for (let c = 0; c < 4; c++) for (let j = 0; j < 4; j++) s[4 * ((c + j) % 4) + j] = t[4 * c + j]; // inverse shift rows
+      for (let i = 0; i < 16; i++) s[i] = INV[s[i]];
+      add(r);
+      if (r > 0) {
+        for (let c = 0; c < 4; c++) {
+          const a = s.slice(4 * c, 4 * c + 4);
+          s[4 * c] = mul(a[0], 14) ^ mul(a[1], 11) ^ mul(a[2], 13) ^ mul(a[3], 9);
+          s[4 * c + 1] = mul(a[0], 9) ^ mul(a[1], 14) ^ mul(a[2], 11) ^ mul(a[3], 13);
+          s[4 * c + 2] = mul(a[0], 13) ^ mul(a[1], 9) ^ mul(a[2], 14) ^ mul(a[3], 11);
+          s[4 * c + 3] = mul(a[0], 11) ^ mul(a[1], 13) ^ mul(a[2], 9) ^ mul(a[3], 14);
+        }
+      }
+    }
+    return s;
+  };
+  const b64 = (str) => {
+    const T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const clean = str.replace(/[^A-Za-z0-9+/]/g, '');
+    const out = [];
+    let buf = 0, bits = 0;
+    for (const ch of clean) { buf = (buf << 6) | T.indexOf(ch); bits += 6; if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); buf &= (1 << bits) - 1; } }
+    return Uint8Array.from(out);
+  };
+  const utf8 = (bytes) => {
+    let out = '';
+    for (let i = 0; i < bytes.length;) {
+      const c = bytes[i++];
+      if (c < 0x80) out += String.fromCharCode(c);
+      else if (c < 0xe0) out += String.fromCharCode(((c & 31) << 6) | (bytes[i++] & 63));
+      else if (c < 0xf0) { out += String.fromCharCode(((c & 15) << 12) | ((bytes[i++] & 63) << 6) | (bytes[i++] & 63)); }
+      else { const cp = (((c & 7) << 18) | ((bytes[i++] & 63) << 12) | ((bytes[i++] & 63) << 6) | (bytes[i++] & 63)) - 0x10000; out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 1023)); }
+    }
+    return out;
+  };
+  const decryptSalted = (b64text, pass) => {
+    const raw = b64(b64text);
+    if (raw.length < 32 || utf8(raw.slice(0, 8)) !== 'Salted__') throw bad();
+    const salt = raw.slice(8, 16), data = raw.slice(16);
+    const pw = Uint8Array.from(Array.from(pass).map((c) => c.charCodeAt(0)));
+    const keyiv = [];
+    let prev = new Uint8Array(0);
+    while (keyiv.length < 48) {
+      const inp = new Uint8Array(prev.length + pw.length + salt.length);
+      inp.set(prev); inp.set(pw, prev.length); inp.set(salt, prev.length + pw.length);
+      prev = md5(inp);
+      keyiv.push(...prev);
+    }
+    const ks = expand(Uint8Array.from(keyiv.slice(0, 32)));
+    let iv = keyiv.slice(32, 48);
+    const out = [];
+    for (let o = 0; o + 16 <= data.length; o += 16) {
+      const blk = data.slice(o, o + 16);
+      const d = decryptBlock(blk, ks);
+      for (let i = 0; i < 16; i++) out.push(d[i] ^ iv[i]);
+      iv = Array.from(blk);
+    }
+    const pad = out[out.length - 1];
+    if (!pad || pad > 16) throw bad();
+    return utf8(Uint8Array.from(out.slice(0, out.length - pad)));
+  };
+
+  const cover = (pid, file) => `${IMG}${pid}/${file || pid + '_cover.jpg'}`;
+  const headers = { Referer: ORIGIN + '/', Origin: ORIGIN };
+
+  Park.register({
+    key: 'nekopost', name: 'Nekopost', version: '0.0.1', minAppVersion: '0.9.2',
+    type: 'comic', category: 'other', color: '#F59E0B',
+    description: 'มังงะแปลไทย (nekopost.net)',
+    homepage: ORIGIN, language: 'th',
+    domains: ['nekopost.net', 'www.nekopost.net', 'osemocphoto.com', 'www.osemocphoto.com', 'fs.osemocphoto.com'],
+    linkPatterns: ['https?://(?:www\\.)?nekopost\\.net/manga/(\\d+)'],
+    imageHeaders: { Referer: ORIGIN + '/' },
+    defaultFeed: 'latest',
+    feeds: [
+      { key: 'latest', label: 'อัปเดตล่าสุด' },
+      { key: 'random', label: 'สุ่มเรื่อง' },
+    ],
+    searchHint: 'ค้นหาจากชื่อเรื่อง ผู้แต่ง หรือกลุ่มแปล',
+
+    async post(path, json) {
+      const res = await this.http.request({ url: ORIGIN + path, method: 'POST', json, headers, timeout: 20000 });
+      if (!res.ok) throw bad();
+      return res;
+    },
+
+    async feed(key, { page: p = 1 } = {}) {
+      const n = page(p);
+      if (key === 'random') return this.search({ keyword: '', page: n, order: 'random' });
+      const res = await this.post('/api/project/latest', { type: 'm', paging: { pageNo: n, pageSize: SIZE } });
+      const rows = (res.json() || {}).listChapter || [];
+      const seen = new Set();
+      const items = [];
+      for (const r of rows) {
+        const id = String(r.pid ?? '');
+        if (!/^\d+$/.test(id) || seen.has(id)) continue;
+        seen.add(id);
+        items.push({ id, title: String(r.projectName || id), cover: cover(id, r.cover), mediaKind: 'comic', language: 'thai' });
+      }
+      return { items, page: n, hasNext: rows.length >= SIZE };
+    },
+
+    async search({ keyword = '', page: p = 1, order = 'update' } = {}) {
+      const n = page(p);
+      const q = String(keyword).trim();
+      if (!q && order !== 'random') return this.feed('latest', { page: n });
+      const body = { projectType: 'm', status: 0, paging: { pageNo: n, pageSize: SIZE } };
+      if (q) body.keyword = q; else body.orderBy = 'random';
+      const res = await this.post('/api/project/search', body);
+      const rows = (res.json() || {}).listProject || [];
+      const items = rows.filter((r) => /^\d+$/.test(String(r.pid ?? ''))).map((r) => ({
+        id: String(r.pid), title: String(r.projectName || r.pid), cover: cover(r.pid),
+        mediaKind: 'comic', language: 'thai',
+      }));
+      return { items, page: n, hasNext: rows.length >= SIZE };
+    },
+
+    async detail(value) {
+      const id = num(value);
+      const res = await this.post('/api/project/detail2', { pid: Number(id) });
+      const info = (res.json() || {}).projectInfo;
+      const proj = info && info.Project;
+      if (!proj || !proj.projectName) throw missing();
+      const list = Array.isArray(info.ListChapter) ? info.ListChapter : [];
+      const chapters = list
+        .filter((c) => c && c.ChapterID && (c.Status === undefined || c.Status === 1))
+        .map((c) => ({ id: String(c.ChapterID), title: `ตอนที่ ${c.ChapterNo}${c.ChapterName ? ' ' + c.ChapterName : ''}`.trim() }))
+        .reverse();
+      const people = [];
+      for (const [label, name] of [['ผู้แต่ง', proj.authorName], ['ผู้วาด', proj.artistName]]) {
+        if (name && !people.some((t) => t.name === name)) people.push({ name: String(name) });
+      }
+      return {
+        id, title: String(proj.projectName), url: `${ORIGIN}/manga/${id}`,
+        cover: cover(id), mediaKind: 'comic', language: 'thai',
+        description: String(proj.info || '').trim(),
+        tags: people.length ? [{ namespace: 'author', label: 'ผู้แต่ง', tags: people }] : [],
+        chapters: chapters.length ? chapters : null,
+      };
+    },
+
+    async chapter(workId, chapterId) {
+      const pid = num(workId), cid = num(chapterId);
+      const res = await this.http.request({
+        url: ORIGIN + '/api/handler/cinfo', method: 'POST', json: { p: Number(pid), c: Number(cid) }, headers, timeout: 20000,
+      });
+      if (!res.ok) throw bad();
+      let data;
+      try { data = JSON.parse(decryptSalted(String(res.body || '').trim(), PASS)); } catch (_) { throw bad(); }
+      const items = Array.isArray(data.pageItem) ? data.pageItem.slice() : [];
+      if (!items.length) throw bad();
+      items.sort((a, b) => Number(a.pageNo) - Number(b.pageNo));
+      const base = `${IMG}${pid}/${cid}/`;
+      const pages = [];
+      for (const it of items) {
+        const name = String(it.pageName ?? it.fileName ?? '');
+        if (!name) continue;
+        const url = /^https:\/\//.test(name) ? name : base + name.replace(/^\/+/, '');
+        pages.push({ url, headers: { Referer: ORIGIN + '/' } });
+      }
+      if (!pages.length) throw bad();
+      return { pages };
+    },
+  });
+})();

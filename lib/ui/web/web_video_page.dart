@@ -726,10 +726,20 @@ class _WebVideoPageState extends State<WebVideoPage>
     if (c == null || policy == null || _downloading) return;
     final chapters = _chapters;
     final index = _episodeIndex;
-    final current = index >= 0 && index < chapters.length
+    final episode = index >= 0 && index < chapters.length
         ? chapters[index]
         : Chapter(_episode ?? widget.episodeId ?? '_', widget.work.title);
-    final list = chapters.isEmpty ? [current] : chapters;
+    if (DownloadManager.instance.isChapterDownloaded(
+      widget.work.toItem().uid,
+      episode.id,
+    )) {
+      context.toast('ตอนนี้ดาวน์โหลดแล้ว');
+      return;
+    }
+    if (WebVideoBatch.instance.running) {
+      context.toast('กำลังดาวน์โหลดอยู่ รอให้เสร็จก่อน');
+      return;
+    }
     Uri? known;
     try {
       final raw = await c.evaluateJavascript(
@@ -740,19 +750,20 @@ class _WebVideoPageState extends State<WebVideoPage>
         known = uri;
       }
     } catch (_) {}
+    if (known == null) {
+      if (mounted) context.toast('ยังไม่พบไฟล์วิดีโอ ลองเล่นก่อนแล้วกดอีกครั้ง');
+      return;
+    }
     if (!mounted) return;
-    final picked = await _pickEpisodes(list, current);
-    if (picked == null || picked.isEmpty || !mounted) return;
     setState(() {
       _downloading = true;
       _dlProgress = null;
     });
-    context.toast('เริ่มดาวน์โหลด ${picked.length} ตอน ดูความคืบหน้าได้ที่หน้าดาวน์โหลด');
-    final total = picked.length;
+    context.toast('กำลังดาวน์โหลด…');
     final saved = await WebVideoBatch.instance.run(
       widget.work,
-      picked,
-      knownId: current.id,
+      [episode],
+      knownId: episode.id,
       knownUri: known,
       knownReferer: '${policy.url.scheme}://${policy.url.host}/',
       onProgress: (i, n, f) {
@@ -765,118 +776,11 @@ class _WebVideoPageState extends State<WebVideoPage>
         _dlProgress = null;
       });
       context.toast(
-        saved == total
-            ? 'ดาวน์โหลดครบ $saved ตอนแล้ว'
-            : 'ดาวน์โหลดสำเร็จ $saved จาก $total ตอน',
+        saved > 0
+            ? 'บันทึกในแอปแล้ว ดูได้ที่หน้าดาวน์โหลด'
+            : 'ดาวน์โหลดไม่สำเร็จ',
       );
     }
-  }
-
-  /// A checklist of episodes; the one being watched is ticked, finished ones are marked.
-  Future<List<Chapter>?> _pickEpisodes(List<Chapter> list, Chapter current) {
-    final manager = DownloadManager.instance;
-    final uid = widget.work.toItem().uid;
-    final chosen = <String>{
-      if (!manager.isChapterDownloaded(uid, current.id)) current.id,
-    };
-    return showModalBottomSheet<List<Chapter>>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          final todo = [
-            for (final e in list)
-              if (!manager.isChapterDownloaded(uid, e.id)) e,
-          ];
-          return SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * 0.75,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'เลือกตอนที่จะดาวน์โหลด',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => setSheet(() {
-                            if (chosen.length == todo.length) {
-                              chosen.clear();
-                            } else {
-                              chosen
-                                ..clear()
-                                ..addAll(todo.map((e) => e.id));
-                            }
-                          }),
-                          child: Text(
-                            chosen.length == todo.length && todo.isNotEmpty
-                                ? 'ไม่เลือกเลย'
-                                : 'เลือกทั้งหมด',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final e in list)
-                          CheckboxListTile(
-                            dense: true,
-                            value:
-                                manager.isChapterDownloaded(uid, e.id) ||
-                                chosen.contains(e.id),
-                            onChanged: manager.isChapterDownloaded(uid, e.id)
-                                ? null
-                                : (v) => setSheet(() {
-                                    if (v == true) {
-                                      chosen.add(e.id);
-                                    } else {
-                                      chosen.remove(e.id);
-                                    }
-                                  }),
-                            title: Text(e.title, maxLines: 2),
-                            subtitle: manager.isChapterDownloaded(uid, e.id)
-                                ? const Text('ดาวน์โหลดแล้ว')
-                                : null,
-                          ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: chosen.isEmpty
-                            ? null
-                            : () => Navigator.pop(ctx, [
-                                for (final e in list)
-                                  if (chosen.contains(e.id)) e,
-                              ]),
-                        child: Text('ดาวน์โหลด (${chosen.length} ตอน)'),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
   }
 
   Widget _episodeBar() => Padding(

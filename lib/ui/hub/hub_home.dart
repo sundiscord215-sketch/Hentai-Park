@@ -38,7 +38,7 @@ const hubGroups = <HubGroup>[
     'manga',
     '漫画',
     Icons.auto_stories_outlined,
-    ['gomangax', 'upmanga'],
+    ['gomangax', 'upmanga', 'nekopost'],
     ContentScope.all(),
     section: Section.general,
   ),

@@ -4,6 +4,7 @@ import '../../core/localization.dart';
 import '../../core/models.dart';
 import '../../engine/source_manager.dart';
 import '../../library/downloads.dart';
+import '../../library/web_video_batch.dart';
 import '../../library/library.dart';
 import '../kit/kit.dart';
 import '../library/favorite_actions.dart';
@@ -128,7 +129,9 @@ class DetailActionBar extends StatelessWidget {
                                   ? Icons.download_done_rounded
                                   : Icons.download_for_offline_outlined)
                             : Icons.downloading_rounded),
-                  tooltip: dl == null ? tr('下载') : tr('移除下载项'),
+                  tooltip: dl == null || WebVideoBatch.supports(item.source)
+                      ? tr('下载')
+                      : tr('移除下载项'),
                   active: dl != null,
                   onPressed: dl == null && (detail == null || _empty)
                       ? null

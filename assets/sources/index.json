@@ -233,6 +233,16 @@
       "description": "มังงะ/มันฮวาแปลไทย (go-mangax.com)"
     },
     {
+      "key": "nekopost",
+      "name": "Nekopost",
+      "version": "0.0.1",
+      "minAppVersion": "0.9.2",
+      "type": "comic",
+      "category": "other",
+      "file": "nekopost.js",
+      "description": "มังงะแปลไทย (nekopost.net)"
+    },
+    {
       "key": "upmanga",
       "name": "Up-Manga",
       "version": "0.0.1",

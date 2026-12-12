@@ -22,6 +22,9 @@ class WebVideoBatch {
 
   bool running = false;
 
+  /// Works from these sources are played by a web page, so their episodes are saved by this class.
+  static bool supports(String source) => source == 'anifume';
+
   /// Returns how many episodes were saved. [onProgress] gets (episode index, total, fraction).
   Future<int> run(
     WorkDetail work,

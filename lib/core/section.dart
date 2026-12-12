@@ -13,6 +13,7 @@ class Sections {
   static const generalSources = <String>{
     'gomangax',
     'upmanga',
+    'nekopost',
     'anifume',
   };
 
