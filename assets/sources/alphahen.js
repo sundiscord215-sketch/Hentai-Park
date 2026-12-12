@@ -30,7 +30,7 @@
   };
 
   Park.register({
-    key: 'alphahen', name: 'Alpha-Hen', version: '0.0.3', minAppVersion: '0.13.6',
+    key: 'alphahen', name: 'Alpha-Hen', version: '0.0.4', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#F59E0B', language: 'th',
     description: 'อนิเมะ H ซับไทย (alpha-hen.com)',
     homepage: ORIGIN,
@@ -131,7 +131,7 @@
       }
       if (!ep || !SLUG.test(ep)) throw missing();
       const watch = `${ORIGIN}/watch/${ep}/`;
-      const url = watch;
+      const url = watch + '#mpPlayer';
       return {
         url,
         navigationDomains: ['alpha-hen.com'],
