@@ -800,7 +800,7 @@ class _WebVideoPageState extends State<WebVideoPage>
           tooltip: 'ดาวน์โหลด',
           onPressed: _downloading ? null : _download,
           icon: _downloading
-              ? const SizedBox(
+              ? SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
