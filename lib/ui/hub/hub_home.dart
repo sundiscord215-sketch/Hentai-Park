@@ -5,6 +5,7 @@ import '../../core/localization.dart';
 import '../../core/models.dart';
 import '../../engine/source_manager.dart';
 import '../history/history_page.dart';
+import '../jav/actress_cache.dart';
 import '../jav/actress_catalog_page.dart';
 import '../nav.dart';
 import '../rankings/rankings_page.dart';
@@ -78,8 +79,19 @@ const hubGroups = <HubGroup>[
 ];
 
 /// Custom build: dark/purple home with one numbered card per category.
-class HubHome extends StatelessWidget {
+class HubHome extends StatefulWidget {
   const HubHome({super.key});
+
+  @override
+  State<HubHome> createState() => _HubHomeState();
+}
+
+class _HubHomeState extends State<HubHome> {
+  @override
+  void initState() {
+    super.initState();
+    ActressCache.instance.warm();
+  }
 
   @override
   Widget build(BuildContext context) {

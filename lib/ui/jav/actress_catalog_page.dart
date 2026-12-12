@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../core/content_scope.dart';
 import '../../core/localization.dart';
 import '../../core/models.dart';
-import '../../engine/source_manager.dart';
 import '../hub/hub_style.dart';
 import '../nav.dart';
 import '../widgets/common.dart';
+import 'actress_cache.dart';
 import 'actress_stars.dart';
 
 /// Custom build: browse actresses (photos from MissAV), search by name, star
@@ -49,7 +49,31 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
         _loadMore();
       }
     });
-    _loadMore();
+    _init();
+  }
+
+  Future<void> _init() async {
+    final cache = ActressCache.instance;
+    await cache.load();
+    if (!mounted) return;
+    if (cache.items.isNotEmpty) {
+      setState(() {
+        for (final m in cache.items) {
+          _items.add(
+            _Entry(
+              m['keyword'] ?? '',
+              m['title'] ?? '',
+              m['cover'] ?? '',
+              m['subtitle'] ?? '',
+            ),
+          );
+        }
+        _page = cache.pages;
+      });
+      cache.page(_page + 1).then((_) {}, onError: (Object _) {});
+    } else {
+      await _loadMore();
+    }
   }
 
   void _stars() {
@@ -71,11 +95,7 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
       _error = null;
     });
     try {
-      final result = await SourceManager.instance.feed(
-        _source,
-        _feed,
-        page: _page + 1,
-      );
+      final result = await ActressCache.instance.page(_page + 1);
       if (!mounted) return;
       setState(() {
         _page += 1;
@@ -90,6 +110,18 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
         _more = result.hasNext && result.items.isNotEmpty;
         _loading = false;
       });
+      ActressCache.instance.remember([
+        for (final e in _items)
+          {
+            'keyword': e.keyword,
+            'title': e.title,
+            'cover': e.cover,
+            'subtitle': e.subtitle,
+          },
+      ], _page);
+      if (_more) {
+        ActressCache.instance.page(_page + 1).then((_) {}, onError: (Object _) {});
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
