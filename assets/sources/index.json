@@ -305,7 +305,7 @@
     {
       "key": "animeruka",
       "name": "AnimeRuka",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "minAppVersion": "0.13.6",
       "type": "video",
       "category": "anime",
@@ -315,7 +315,7 @@
     {
       "key": "anifume",
       "name": "Anifume",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "minAppVersion": "0.13.6",
       "type": "video",
       "category": "anime",

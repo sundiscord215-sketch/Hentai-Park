@@ -21,7 +21,7 @@
   const FEEDS = { latest: '', movies: 'movies', anime: 'anime' };
 
   Park.register({
-    key: 'animeruka', name: 'AnimeRuka', version: '0.0.1', minAppVersion: '0.13.6',
+    key: 'animeruka', name: 'AnimeRuka', version: '0.0.2', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#EF4444', language: 'th',
     description: 'อนิเมะซับไทย/พากย์ไทย (animeruka.com)',
     homepage: ORIGIN,
@@ -29,6 +29,7 @@
     linkPatterns: ['https?://(?:www\\.)?animeruka\\.com/anime/([^/?#]+)/?$'],
     imageHeaders: { Referer: ORIGIN + '/' },
     network: { mode: 'auto' },
+    media: { mode: 'native', scope: 'session', origin: ORIGIN },
     defaultFeed: 'latest',
     feeds: [
       { key: 'latest', label: 'ทั้งหมด' },
@@ -112,6 +113,13 @@
         id, title, cover: absolute(cover), description, url: `${ORIGIN}/anime/${id}/`,
         chapters: chapters.length ? chapters : null, tags, mediaKind: 'video',
       };
+    },
+
+    // No direct media is resolved: the players are embedded from other hosts that refuse to open outside
+    // the site. Declaring `videos` (always UNSUPPORTED) keeps the native episode list and makes the app fall
+    // back to webVideo for playback.
+    async videos() {
+      throw Park.error('UNSUPPORTED', 'เล่นผ่านหน้าเว็บในแอป');
     },
 
     async webVideo(value, episodeId) {

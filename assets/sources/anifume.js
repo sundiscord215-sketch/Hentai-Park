@@ -21,7 +21,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.1', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.2', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,
@@ -29,6 +29,7 @@
     linkPatterns: ['https?://(?:www\\.)?anifume\\.com/(\\d+)/?$'],
     imageHeaders: { Referer: ORIGIN + '/' },
     network: { mode: 'auto' },
+    media: { mode: 'native', scope: 'session', origin: ORIGIN },
     defaultFeed: 'latest',
     feeds: [{ key: 'latest', label: 'ล่าสุด' }],
     searchHint: 'ใช้คำสั้นๆ เช่น sword หรือ one',
@@ -94,6 +95,13 @@
         id, title, cover: absolute(cover), url: `${ORIGIN}/${id}`,
         chapters: chapters.length ? chapters : null, tags: [], mediaKind: 'video',
       };
+    },
+
+    // No direct media is resolved: the players are embedded from other hosts that refuse to open outside
+    // the site. Declaring `videos` (always UNSUPPORTED) keeps the native episode list and makes the app fall
+    // back to webVideo for playback.
+    async videos() {
+      throw Park.error('UNSUPPORTED', 'เล่นผ่านหน้าเว็บในแอป');
     },
 
     async webVideo(value, episodeId) {
