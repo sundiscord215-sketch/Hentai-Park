@@ -8,6 +8,7 @@ class WebPlaybackPolicy {
     Iterable<String> navigationDomains = const [],
     Iterable<String> frameDomains = const [],
     this.referer,
+    this.embedFrame = false,
   }) : navigationDomains = {registrableDomain(url.host), ...navigationDomains},
        frameDomains = {...frameDomains} {
     if (!safeUri(url) ||
@@ -27,6 +28,7 @@ class WebPlaybackPolicy {
         frameDomains: (json['frameDomains'] as List? ?? const [])
             .cast<String>(),
         referer: _safeReferer(json['referer']),
+        embedFrame: json['embedFrame'] == true && _safeReferer(json['referer']) != null,
       );
 
   static String? _safeReferer(Object? value) {
@@ -36,6 +38,9 @@ class WebPlaybackPolicy {
 
   /// Sent with the first page request (some embedded players refuse a missing Referer).
   final String? referer;
+
+  /// Load the player inside a tiny page of the referer site (as the original site does), not as the top page.
+  final bool embedFrame;
   final Uri url;
   final Set<String> navigationDomains;
   final Set<String> frameDomains;
@@ -50,7 +55,8 @@ class WebPlaybackPolicy {
           .hasMatch(uri.host);
 
   bool allowsMainFrame(Uri uri) =>
-      safeUri(uri) && hostInDomains(uri.host, navigationDomains);
+      (embedFrame && (uri.scheme == 'about' || uri.scheme == 'data')) ||
+      (safeUri(uri) && hostInDomains(uri.host, navigationDomains));
 
   bool allowsFrame(Uri uri) =>
       challengeFrameNavigationAllowed(uri, isForMainFrame: false) ||

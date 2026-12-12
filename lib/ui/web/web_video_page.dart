@@ -284,14 +284,29 @@ class _WebVideoPageState extends State<WebVideoPage>
       }
       if (!mounted || !identical(session, _keepAlive)) return;
       _ready = true;
-      await controller.loadUrl(
-        urlRequest: URLRequest(
-          url: WebUri(policy.url.toString()),
-          headers: policy.referer == null
-              ? null
-              : {'Referer': policy.referer!},
-        ),
-      );
+      if (policy.embedFrame && policy.referer != null) {
+        final src = const HtmlEscape(HtmlEscapeMode.attribute).convert(
+          policy.url.toString(),
+        );
+        await controller.loadData(
+          data:
+              '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+              '<body style="margin:0;background:#000"><iframe src="$src" allowfullscreen '
+              'allow="autoplay; fullscreen; encrypted-media" '
+              'style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>',
+          baseUrl: WebUri(policy.referer!),
+          historyUrl: WebUri(policy.referer!),
+        );
+      } else {
+        await controller.loadUrl(
+          urlRequest: URLRequest(
+            url: WebUri(policy.url.toString()),
+            headers: policy.referer == null
+                ? null
+                : {'Referer': policy.referer!},
+          ),
+        );
+      }
       Library.instance.recordVisit(widget.work.toItem());
       _syncLifecycle();
     } catch (error) {
