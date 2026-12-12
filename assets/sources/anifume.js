@@ -7,6 +7,31 @@
 (function () {
   const ORIGIN = 'https://anifume.com';
   const ID = /^\d{1,9}$/;
+  // Injected into the episode page: keep only the player iframe, full screen (no scrolling, no menus).
+  const PLAYER_SCRIPT = `(function(){
+    var tries = 0;
+    function fit() {
+      var f = null, list = document.querySelectorAll('iframe');
+      for (var i = 0; i < list.length; i++) {
+        if ((list[i].src || '').indexOf('/player/') >= 0) { f = list[i]; break; }
+      }
+      if (!f) { if (++tries < 150) setTimeout(fit, 300); return; }
+      var st = document.createElement('style');
+      st.textContent = 'html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important}' +
+        'body *:not(.__pk):not(.__pk *){visibility:hidden!important}' +
+        'body>*:not(.__pk){display:none!important}' +
+        '.__pk{display:block!important;visibility:visible!important;position:static!important;margin:0!important;padding:0!important;width:auto!important;height:auto!important;max-width:none!important;float:none!important;transform:none!important;overflow:visible!important}' +
+        'iframe.__pkf{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;border:0!important;z-index:2147483647!important;visibility:visible!important;display:block!important;background:#000!important}';
+      document.head.appendChild(st);
+      var n = f.parentElement;
+      while (n && n !== document.body) { n.classList.add('__pk'); n = n.parentElement; }
+      f.classList.add('__pk'); f.classList.add('__pkf');
+      var sib = f.parentElement ? f.parentElement.children : [];
+      for (var j = 0; j < sib.length; j++) { if (sib[j] !== f) sib[j].style.setProperty('display', 'none', 'important'); }
+      console.log('__pv:found');
+    }
+    fit();
+  })();`;
   const TOKEN = /^[A-Za-z0-9_-]{4,80}$/;
   const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
   const missing = () => Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
@@ -21,7 +46,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.4', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.5', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,
@@ -166,7 +191,7 @@
         ep = d.chapters?.[0]?.id || '';
       }
       if (!ep || !TOKEN.test(ep)) throw missing();
-      return { url: `${ORIGIN}/${id}/${ep}`, navigationDomains: ['anifume.com'], frameDomains: [] };
+      return { url: `${ORIGIN}/${id}/${ep}`, navigationDomains: ['anifume.com'], frameDomains: [], script: PLAYER_SCRIPT };
     },
   });
 })();
