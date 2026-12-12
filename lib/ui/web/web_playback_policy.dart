@@ -7,6 +7,7 @@ class WebPlaybackPolicy {
     this.url, {
     Iterable<String> navigationDomains = const [],
     Iterable<String> frameDomains = const [],
+    this.referer,
   }) : navigationDomains = {registrableDomain(url.host), ...navigationDomains},
        frameDomains = {...frameDomains} {
     if (!safeUri(url) ||
@@ -25,8 +26,16 @@ class WebPlaybackPolicy {
             .cast<String>(),
         frameDomains: (json['frameDomains'] as List? ?? const [])
             .cast<String>(),
+        referer: _safeReferer(json['referer']),
       );
 
+  static String? _safeReferer(Object? value) {
+    final uri = value is String ? Uri.tryParse(value) : null;
+    return uri != null && safeUri(uri) ? uri.toString() : null;
+  }
+
+  /// Sent with the first page request (some embedded players refuse a missing Referer).
+  final String? referer;
   final Uri url;
   final Set<String> navigationDomains;
   final Set<String> frameDomains;

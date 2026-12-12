@@ -285,7 +285,12 @@ class _WebVideoPageState extends State<WebVideoPage>
       if (!mounted || !identical(session, _keepAlive)) return;
       _ready = true;
       await controller.loadUrl(
-        urlRequest: URLRequest(url: WebUri(policy.url.toString())),
+        urlRequest: URLRequest(
+          url: WebUri(policy.url.toString()),
+          headers: policy.referer == null
+              ? null
+              : {'Referer': policy.referer!},
+        ),
       );
       Library.instance.recordVisit(widget.work.toItem());
       _syncLifecycle();
