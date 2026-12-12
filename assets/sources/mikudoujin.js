@@ -24,7 +24,7 @@
   const NAMESPACES = { artist: 'ศิลปิน', character: 'ตัวละคร', genre: 'ประเภท', language: 'ภาษา', category: 'หมวดหมู่' };
 
   Park.register({
-    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.0.4', minAppVersion: '0.9.2',
+    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.0.5', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#14B8A6',
     description: 'โดจินแปลไทย (miku-doujin.com)',
     homepage: ORIGIN, language: 'th',
@@ -97,7 +97,8 @@
       const title = (og || text(doc.querySelector('title'))).replace(/\s*[|\-–—]\s*(?:MIKU|อ่านโดจิน|Miku)[^]*$/i, '').trim();
       if (!title) throw missing();
       const groups = new Map();
-      for (const a of doc.querySelectorAll('a[href]')) {
+      const scope = doc.querySelector('.sr-card-body') || doc;
+      for (const a of scope.querySelectorAll('a[href]')) {
         const s = segs(a.getAttribute('href'));
         if (s.length !== 2 || !NAMESPACES[s[0]]) continue;
         const name = text(a);
