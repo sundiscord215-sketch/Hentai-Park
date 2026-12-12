@@ -7,6 +7,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:gal/gal.dart';
+import 'package:path/path.dart' as pth;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
@@ -16,6 +18,7 @@ import '../../core/app_visibility.dart';
 import '../../core/localization.dart';
 import '../../core/models.dart';
 import '../../core/settings.dart';
+import '../../core/storage.dart';
 import '../../engine/age_confirmation.dart';
 import '../../engine/browser_interaction.dart';
 import '../../engine/desktop_shutdown.dart';
@@ -85,6 +88,7 @@ class _WebVideoPageState extends State<WebVideoPage>
   bool _ready = false;
   bool _fullscreen = false;
   bool _found = false;
+  bool _downloading = false;
   Timer? _poll;
   ModalRoute<dynamic>? _route;
   bool _visible = true;
@@ -604,15 +608,127 @@ class _WebVideoPageState extends State<WebVideoPage>
 
   void _setFullscreen(bool value) {
     if (!mounted) return;
+    final isolated = _policy?.script != null;
     setState(() => _fullscreen = value);
+    if (isolated) {
+      unawaited(
+        SystemChrome.setPreferredOrientations(
+          value
+              ? const [
+                  DeviceOrientation.landscapeLeft,
+                  DeviceOrientation.landscapeRight,
+                ]
+              : const <DeviceOrientation>[],
+        ),
+      );
+    }
     unawaited(
       PlatformBridge.applyVideoFullscreen(
         value,
+        landscape: isolated && value,
         keepNavigationBar:
+            !(isolated && value) &&
             MediaQuery.orientationOf(context) == Orientation.portrait,
       ),
     );
   }
+
+  Future<void> _page(String fn) async {
+    final c = _controller;
+    if (c == null) return;
+    try {
+      await c.evaluateJavascript(source: 'window.$fn && window.$fn()');
+    } catch (_) {}
+  }
+
+  Future<void> _download() async {
+    final c = _controller;
+    final policy = _policy;
+    if (c == null || policy == null || _downloading) return;
+    setState(() => _downloading = true);
+    File? file;
+    try {
+      final raw = await c.evaluateJavascript(
+        source: 'window.__pkSrc ? window.__pkSrc() : ""',
+      );
+      final uri = Uri.tryParse('${raw ?? ''}');
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        if (mounted) context.toast('ยังไม่พบไฟล์วิดีโอ ลองเล่นก่อนแล้วกดอีกครั้ง');
+        return;
+      }
+      if (mounted) context.toast('กำลังดาวน์โหลด…');
+      final title = widget.work.title
+          .replaceAll(RegExp(r'[^\w\u0E00-\u0E7F -]'), '')
+          .trim();
+      file = File(
+        pth.join(
+          AppPaths.cache.path,
+          '${title.isEmpty ? 'video' : title}-${DateTime.now().millisecondsSinceEpoch}.mp4',
+        ),
+      );
+      await Dio().download(
+        uri.toString(),
+        file.path,
+        options: Options(
+          headers: {
+            'Referer': '${policy.url.scheme}://${policy.url.host}/',
+            'User-Agent': HttpService.instance.userAgent,
+          },
+          receiveTimeout: const Duration(minutes: 30),
+        ),
+      );
+      var granted = await Gal.hasAccess(toAlbum: true);
+      if (!granted) granted = await Gal.requestAccess(toAlbum: true);
+      if (!granted) {
+        if (mounted) context.toast('ต้องอนุญาตการเข้าถึงแกลเลอรีเพื่อบันทึกวิดีโอ');
+        return;
+      }
+      await Gal.putVideo(file.path, album: 'HentaiPark');
+      if (mounted) context.toast('บันทึกลงแกลเลอรีแล้ว');
+    } catch (_) {
+      if (mounted) context.toast('ดาวน์โหลดไม่สำเร็จ');
+    } finally {
+      try {
+        await file?.delete();
+      } catch (_) {}
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Widget _episodeBar() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+    child: Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => _page('__pkPrev'),
+            icon: const Icon(Icons.skip_previous_rounded),
+            label: const Text('ก่อนหน้า'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: () => _page('__pkNext'),
+            icon: const Icon(Icons.skip_next_rounded),
+            label: const Text('ตอนถัดไป'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton.outlined(
+          tooltip: 'ดาวน์โหลด',
+          onPressed: _downloading ? null : _download,
+          icon: _downloading
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.download_rounded),
+        ),
+      ],
+    ),
+  );
 
   @override
   void dispose() {
@@ -628,6 +744,9 @@ class _WebVideoPageState extends State<WebVideoPage>
     final closing = _release(session, id, _environment, _profileDirectory);
     PendingDisposals.instance.add(closing);
     PlaybackRelease.track(closing);
+    if (_policy?.script != null) {
+      unawaited(SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]));
+    }
     unawaited(PlatformBridge.applyVideoFullscreen(false));
     super.dispose();
   }
@@ -693,7 +812,13 @@ class _WebVideoPageState extends State<WebVideoPage>
         top: !_fullscreen,
         child: VideoLayout(
           fullscreen: _fullscreen,
-          header: VideoDetails(work: widget.work, showRelated: false),
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (policy?.script != null) _episodeBar(),
+              VideoDetails(work: widget.work, showRelated: false),
+            ],
+          ),
           details: VideoDetails(work: widget.work, showHeader: false),
           player: Stack(
             fit: StackFit.expand,
@@ -813,6 +938,10 @@ class _WebVideoPageState extends State<WebVideoPage>
                   onLoadStart: (c, url) async {
                     if (!_active(c, session)) return;
                     _log('started', uri: Uri.tryParse(url?.toString() ?? ''));
+                    if (policy.script != null && _found && _ready) {
+                      setState(() => _found = false);
+                      _startPoll(c, session);
+                    }
                     _resetAccess();
                     final uri = Uri.tryParse(url?.toString() ?? '');
                     if (!_ready ||

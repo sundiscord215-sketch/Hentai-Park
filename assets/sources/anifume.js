@@ -7,54 +7,90 @@
 (function () {
   const ORIGIN = 'https://anifume.com';
   const ID = /^\d{1,9}$/;
-  // Injected into the episode page: keep only the player iframe, full screen, plus a small control bar
-  // (back/forward 10s, play/pause, previous/next episode, fullscreen). The player is same-origin.
+  // Injected into the episode page: keep only the player iframe, full screen, plus an overlay (back/forward 10s,
+  // play/pause, seek bar, fullscreen). The app adds previous/next/download buttons below and calls
+  // window.__pkPrev / __pkNext / __pkSrc. The player iframe is same-origin, so its <video> can be driven here.
   const PLAYER_SCRIPT = `(function(){
-    var tries = 0, bar = null, hideTimer = null;
+    var tries = 0, root = null, hideTimer = null, frame = null, ui = {};
     var num = function(t){ var m = /ตอนที่\\s*(\\d+)/.exec(t || ''); return m ? parseInt(m[1], 10) : null; };
     var cur = num(document.title);
     var eps = {};
     [].forEach.call(document.querySelectorAll('a[href]'), function(a){
       var n = num(a.textContent); if (n !== null && !eps[n]) eps[n] = a.href;
     });
-    function video(f){ try { return f.contentDocument.querySelector('video'); } catch (e) { return null; } }
+    window.__pkPrev = function(){ if (cur !== null && eps[cur - 1]) location.href = eps[cur - 1]; };
+    window.__pkNext = function(){ if (cur !== null && eps[cur + 1]) location.href = eps[cur + 1]; };
+    window.__pkSrc = function(){ var v = video(); return v ? (v.currentSrc || v.src || '') : ''; };
+    function video(){ try { return frame && frame.contentDocument.querySelector('video'); } catch (e) { return null; } }
+    function fmt(t){ if (!isFinite(t)) t = 0; t = Math.floor(t); var m = Math.floor(t / 60), s = t % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+    function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
     function show(){
-      if (!bar) return;
-      bar.style.opacity = '1'; bar.style.pointerEvents = 'auto';
+      if (!root) return;
+      root.style.visibility = 'visible'; root.style.opacity = '1';
+      ui.top.style.display = isFull() ? 'flex' : 'none';
       clearTimeout(hideTimer);
-      hideTimer = setTimeout(function(){ bar.style.opacity = '0'; bar.style.pointerEvents = 'none'; }, 3500);
+      hideTimer = setTimeout(function(){ root.style.opacity = '0'; setTimeout(function(){ if (root.style.opacity === '0') root.style.visibility = 'hidden'; }, 300); }, 3500);
     }
-    function btn(label, fn){
-      var b = document.createElement('button');
-      b.textContent = label;
-      b.style.cssText = 'background:rgba(28,28,30,.85);color:#fff;border:1px solid #48484A;border-radius:8px;padding:8px 10px;font-size:13px;margin:0 3px;';
+    function mk(tag, css, txt){ var e = document.createElement(tag); e.style.cssText = css; if (txt) e.textContent = txt; return e; }
+    function btn(label, css, fn){
+      var b = mk('button', 'pointer-events:auto;border:0;color:#F2F2F7;font-size:26px;background:transparent;padding:6px 14px;' + css, label);
       b.addEventListener('click', function(e){ e.stopPropagation(); fn(); show(); });
       return b;
     }
-    function build(f){
-      bar = document.createElement('div');
-      bar.className = '__pkbar';
-      bar.style.cssText = 'position:fixed;left:0;right:0;top:6px;text-align:center;z-index:2147483647;transition:opacity .25s;opacity:0;pointer-events:none;';
-      bar.appendChild(btn('⏪ 10', function(){ var v = video(f); if (v) v.currentTime = Math.max(0, v.currentTime - 10); }));
-      bar.appendChild(btn('⏯', function(){ var v = video(f); if (v) { if (v.paused) v.play(); else v.pause(); } }));
-      bar.appendChild(btn('10 ⏩', function(){ var v = video(f); if (v) v.currentTime = v.currentTime + 10; }));
-      if (cur !== null && eps[cur - 1]) bar.appendChild(btn('ก่อนหน้า', function(){ location.href = eps[cur - 1]; }));
-      if (cur !== null && eps[cur + 1]) bar.appendChild(btn('ตอนถัดไป', function(){ location.href = eps[cur + 1]; }));
-      bar.appendChild(btn('⛶', function(){
+    function build(){
+      root = mk('div', 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:none;opacity:0;transition:opacity .25s;font-family:sans-serif;');
+      root.className = '__pkbar';
+      ui.top = mk('div', 'position:absolute;left:0;right:0;top:0;height:40px;background:rgba(28,28,30,.7);display:none;align-items:center;justify-content:space-between;padding:0 14px;color:#F2F2F7;font-size:13px;pointer-events:auto;');
+      ui.top.appendChild(mk('span', '', document.title.replace(/\\s*-\\s*Anifume.*$/, '')));
+      var tb = mk('span', 'display:flex;gap:8px;');
+      if (cur !== null && eps[cur - 1]) tb.appendChild(btn('ก่อนหน้า', 'font-size:13px;border:1px solid #48484A;border-radius:6px;padding:4px 10px;', window.__pkPrev));
+      if (cur !== null && eps[cur + 1]) tb.appendChild(btn('ตอนถัดไป', 'font-size:13px;background:#A56BFF;color:#1C1C1E;border-radius:6px;padding:4px 10px;', window.__pkNext));
+      ui.top.appendChild(tb);
+      root.appendChild(ui.top);
+      var mid = mk('div', 'position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;gap:34px;');
+      mid.appendChild(btn('⟲10', '', function(){ var v = video(); if (v) v.currentTime = Math.max(0, v.currentTime - 10); }));
+      ui.play = btn('⏸', 'width:56px;height:56px;border-radius:50%;background:#A56BFF;color:#1C1C1E;padding:0;', function(){ var v = video(); if (v) { if (v.paused) v.play(); else v.pause(); } });
+      mid.appendChild(ui.play);
+      mid.appendChild(btn('10⟳', '', function(){ var v = video(); if (v) v.currentTime = v.currentTime + 10; }));
+      root.appendChild(mid);
+      var bot = mk('div', 'position:absolute;left:12px;right:12px;bottom:10px;display:flex;align-items:center;gap:10px;color:#F2F2F7;font-size:12px;');
+      ui.cur = mk('span', '', '00:00');
+      ui.bar = mk('div', 'flex:1;height:22px;display:flex;align-items:center;pointer-events:auto;');
+      var track = mk('div', 'flex:1;height:4px;background:#48484A;border-radius:2px;position:relative;');
+      ui.fill = mk('div', 'height:4px;width:0;background:#A56BFF;border-radius:2px;');
+      track.appendChild(ui.fill); ui.bar.appendChild(track);
+      ui.bar.addEventListener('click', function(e){
+        e.stopPropagation();
+        var v = video(), r = track.getBoundingClientRect();
+        if (v && v.duration) v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * v.duration;
+        show();
+      });
+      ui.dur = mk('span', '', '00:00');
+      bot.appendChild(ui.cur); bot.appendChild(ui.bar); bot.appendChild(ui.dur);
+      bot.appendChild(btn('⛶', 'font-size:20px;padding:0 4px;', function(){
         var d = document.documentElement;
-        if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+        if (isFull()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
         else { (d.requestFullscreen || d.webkitRequestFullscreen).call(d); }
       }));
-      document.body.appendChild(bar);
-      try { f.contentDocument.addEventListener('touchstart', show, true); f.contentDocument.addEventListener('click', show, true); } catch (e) {}
+      root.appendChild(bot);
+      document.body.appendChild(root);
+      try { frame.contentDocument.addEventListener('touchstart', show, true); frame.contentDocument.addEventListener('click', show, true); } catch (e) {}
+      document.addEventListener('fullscreenchange', show);
+      document.addEventListener('webkitfullscreenchange', show);
+      setInterval(function(){
+        var v = video(); if (!v) return;
+        ui.cur.textContent = fmt(v.currentTime); ui.dur.textContent = fmt(v.duration);
+        ui.fill.style.width = (v.duration ? Math.min(100, v.currentTime / v.duration * 100) : 0) + '%';
+        ui.play.textContent = v.paused ? '▶' : '⏸';
+      }, 500);
       show();
     }
     function fit() {
-      var f = null, list = document.querySelectorAll('iframe');
+      var list = document.querySelectorAll('iframe');
       for (var i = 0; i < list.length; i++) {
-        if ((list[i].src || '').indexOf('/player/') >= 0) { f = list[i]; break; }
+        if ((list[i].src || '').indexOf('/player/') >= 0) { frame = list[i]; break; }
       }
-      if (!f) { if (++tries < 150) setTimeout(fit, 300); else console.log('__pv:missing'); return; }
+      if (!frame) { if (++tries < 150) setTimeout(fit, 300); else console.log('__pv:missing'); return; }
       var st = document.createElement('style');
       st.textContent = 'html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important}' +
         'body *:not(.__pk):not(.__pk *):not(.__pkbar):not(.__pkbar *){visibility:hidden!important}' +
@@ -62,13 +98,13 @@
         '.__pk{display:block!important;visibility:visible!important;position:static!important;margin:0!important;padding:0!important;width:auto!important;height:auto!important;max-width:none!important;float:none!important;transform:none!important;overflow:visible!important}' +
         'iframe.__pkf{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;border:0!important;z-index:2147483646!important;visibility:visible!important;display:block!important;background:#000!important}';
       document.head.appendChild(st);
-      var n = f.parentElement;
+      var n = frame.parentElement;
       while (n && n !== document.body) { n.classList.add('__pk'); n = n.parentElement; }
-      f.classList.add('__pk'); f.classList.add('__pkf');
-      f.setAttribute('allowfullscreen', 'true');
-      var sib = f.parentElement ? f.parentElement.children : [];
-      for (var j = 0; j < sib.length; j++) { if (sib[j] !== f) sib[j].style.setProperty('display', 'none', 'important'); }
-      build(f);
+      frame.classList.add('__pk'); frame.classList.add('__pkf');
+      frame.setAttribute('allowfullscreen', 'true');
+      var sib = frame.parentElement ? frame.parentElement.children : [];
+      for (var j = 0; j < sib.length; j++) { if (sib[j] !== frame) sib[j].style.setProperty('display', 'none', 'important'); }
+      build();
       console.log('__pv:found');
     }
     fit();
@@ -87,7 +123,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.6', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.7', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,
