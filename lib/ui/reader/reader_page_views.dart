@@ -112,33 +112,32 @@ mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
     );
   }
 
-  /// Dragging up past the end of the strip fills the gauge; a full gauge opens
-  /// the next chapter. Letting go early drains it again.
+  /// Dragging up past the end of the strip fills the gauge; letting go while it
+  /// is full opens the next chapter, letting go early hides it at once.
   bool _onEndOverscroll(ScrollNotification n) {
     if (!_hasNextChapter) return false;
     if (n is OverscrollNotification && n.dragDetails != null) {
       if (n.overscroll > 0) {
-        _endPullDecay?.cancel();
-        final next = (_endPull.value + n.overscroll / 320).clamp(0.0, 1.0).toDouble();
-        _endPull.value = next;
-        if (next >= 1) {
-          _endPull.value = 0;
-          _nextChapter();
-        }
+        _endPull.value = (_endPull.value + n.overscroll / 320)
+            .clamp(0.0, 1.0)
+            .toDouble();
       } else if (n.overscroll < 0 && _endPull.value > 0) {
-        _endPull.value = (_endPull.value + n.overscroll / 320).clamp(0.0, 1.0).toDouble();
+        _endPull.value = (_endPull.value + n.overscroll / 320)
+            .clamp(0.0, 1.0)
+            .toDouble();
       }
+    } else if (n is ScrollUpdateNotification &&
+        n.dragDetails != null &&
+        (n.scrollDelta ?? 0) < 0 &&
+        _endPull.value > 0) {
+      _endPull.value = (_endPull.value + (n.scrollDelta ?? 0) / 320)
+          .clamp(0.0, 1.0)
+          .toDouble();
     } else if (n is ScrollEndNotification && _endPull.value > 0) {
       _endPullDecay?.cancel();
-      _endPullDecay = Timer.periodic(const Duration(milliseconds: 60), (t) {
-        final v = _endPull.value - 0.03;
-        if (v <= 0) {
-          _endPull.value = 0;
-          t.cancel();
-        } else {
-          _endPull.value = v;
-        }
-      });
+      final full = _endPull.value >= 1;
+      _endPull.value = 0;
+      if (full) _nextChapter();
     }
     return false;
   }

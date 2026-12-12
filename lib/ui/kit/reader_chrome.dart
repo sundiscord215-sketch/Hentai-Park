@@ -471,47 +471,37 @@ class ReaderChapterPull extends StatelessWidget {
         child: hasNext
             ? ValueListenableBuilder<double>(
                 valueListenable: pull,
-                builder: (context, v, _) => Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 36,
-                      height: 36,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          CircularProgressIndicator(
-                            value: 1,
-                            strokeWidth: 2.5,
-                            color: color.withValues(alpha: .2),
-                          ),
-                          CircularProgressIndicator(
-                            value: v,
-                            strokeWidth: 2.5,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          Icon(
-                            Icons.arrow_downward_rounded,
-                            size: 18,
-                            color: color.withValues(alpha: .6),
-                          ),
-                        ],
-                      ),
+                builder: (context, v, _) => Opacity(
+                  opacity: v > 0.001 ? 1 : 0,
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        CircularProgressIndicator(
+                          value: 1,
+                          strokeWidth: 3,
+                          color: color.withValues(alpha: .2),
+                        ),
+                        CircularProgressIndicator(
+                          value: v,
+                          strokeWidth: 3,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        Icon(
+                          v >= 1
+                              ? Icons.check_rounded
+                              : Icons.arrow_downward_rounded,
+                          size: 18,
+                          color: color.withValues(alpha: .8),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Text(
-                      v >= .7 ? tr('快到了，继续上划') : tr('继续上划进入下一章'),
-                      style: Theme.of(context).textTheme.bodyMedium
-                          ?.copyWith(color: color.withValues(alpha: .7)),
-                    ),
-                  ],
+                  ),
                 ),
               )
-            : Text(
-                tr('全部读完啦'),
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: color.withValues(alpha: .7)),
-              ),
+            : const SizedBox.shrink(),
       ),
     );
   }

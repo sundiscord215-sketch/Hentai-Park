@@ -116,7 +116,7 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
   final _results = AggregateSearchController();
   List<InstalledSource> _submittedSources = [];
   bool _awaitingSources = false;
-  bool _showBlocked = false, _hidePreviews = false;
+  bool _showBlocked = false, _hidePreviews = false, _solo = false;
   final _multiSearches = <String, MultiKeywordSearch>{};
 
   @override
@@ -437,6 +437,11 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
                             ),
                             onPressed: _editSites,
                           ),
+                          FilterChip(
+                            label: const Text('Solo'),
+                            selected: _solo,
+                            onSelected: (v) => setState(() => _solo = v),
+                          ),
                           ResultVisibility(
                             supportsPreviews: _targets.any(
                               (s) => s.manifest?.can('previewContent') == true,
@@ -568,6 +573,7 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
                                   source: s.key,
                                   showBlocked: _showBlocked,
                                   hidePreviews: _hidePreviews,
+                                  soloOnly: _solo,
                                   sourceManager: _sources,
                                   multiSearch: _multiSearches[s.key],
                                   keyword: _submitted,

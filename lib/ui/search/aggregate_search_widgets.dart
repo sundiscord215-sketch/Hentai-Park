@@ -180,11 +180,12 @@ class SourceResultsRow extends StatelessWidget {
     this.loadMore,
     this.showBlocked = false,
     this.hidePreviews = false,
+    this.soloOnly = false,
     this.sourceManager,
     this.multiSearch,
   });
   final SourceManifest manifest;
-  final bool showBlocked, hidePreviews;
+  final bool showBlocked, hidePreviews, soloOnly;
   final SourceManager? sourceManager;
   final MultiKeywordSearch? multiSearch;
 
@@ -289,9 +290,13 @@ class SourceResultsRow extends StatelessWidget {
           .where(
             (e) =>
                 (showBlocked || blocklist.matchItem(e) == null) &&
-                (!hidePreviews || !e.previewOnly),
+                (!hidePreviews || !e.previewOnly) &&
+                (!soloOnly || _soloLevel(e) > 0),
           )
           .toList();
+      if (soloOnly) {
+        items.sort((a, b) => _soloLevel(b).compareTo(_soloLevel(a)));
+      }
       if (items.isEmpty) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,4 +353,34 @@ class SourceResultsRow extends StatelessWidget {
           : more(page, cursor),
     );
   }
+}
+
+/// Custom build: guess whether a work stars a single performer.
+/// 2 = clearly solo, 1 = unknown (kept), 0 = clearly several performers.
+int _soloLevel(WorkItem e) {
+  final text = '${e.title} ${e.badge} ${e.json['tags']}'.toLowerCase();
+  const multi = [
+    '共演',
+    '多人',
+    '合集',
+    '総集編',
+    '总集编',
+    'omnibus',
+    'best of',
+    'compilation',
+    '4p',
+    '3p',
+    '5p',
+    '乱交',
+    '複数',
+  ];
+  if (e.authors.length >= 2) return 0;
+  for (final k in multi) {
+    if (text.contains(k)) return 0;
+  }
+  if (e.authors.length == 1) return 2;
+  for (final k in const ['単体', '单体', 'solo', 'ソロ']) {
+    if (text.contains(k)) return 2;
+  }
+  return 1;
 }
