@@ -303,16 +303,6 @@
       "description": "มังงะ/มันฮวาแปลไทย (up-manga.com)"
     },
     {
-      "key": "animeruka",
-      "name": "AnimeRuka",
-      "version": "0.0.12",
-      "minAppVersion": "0.13.6",
-      "type": "video",
-      "category": "anime",
-      "file": "animeruka.js",
-      "description": "อนิเมะซับไทย/พากย์ไทย (animeruka.com)"
-    },
-    {
       "key": "anifume",
       "name": "Anifume",
       "version": "0.0.2",

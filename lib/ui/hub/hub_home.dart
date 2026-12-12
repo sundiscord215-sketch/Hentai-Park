@@ -43,7 +43,7 @@ const hubGroups = <HubGroup>[
     'anime',
     '动漫',
     Icons.live_tv_outlined,
-    ['animeruka', 'anifume'],
+    ['anifume'],
     ContentScope.all(),
     section: Section.general,
   ),
