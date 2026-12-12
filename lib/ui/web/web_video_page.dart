@@ -89,6 +89,26 @@ class _WebVideoPageState extends State<WebVideoPage>
   bool _fullscreen = false;
   bool _found = false;
   bool _downloading = false;
+  String? _episode;
+
+  List<Chapter> get _chapters => widget.work.chapters ?? const <Chapter>[];
+
+  int get _episodeIndex {
+    final id = _episode ?? widget.episodeId;
+    final i = id == null ? -1 : _chapters.indexWhere((c) => c.id == id);
+    return i < 0 && _chapters.isNotEmpty ? 0 : i;
+  }
+
+  void _step(int delta) {
+    final i = _episodeIndex + delta;
+    if (i < 0 || i >= _chapters.length) {
+      context.toast(delta < 0 ? 'นี่คือตอนแรกแล้ว' : 'นี่คือตอนล่าสุดแล้ว');
+      return;
+    }
+    _log('started', stage: 'open');
+    _episode = _chapters[i].id;
+    unawaited(_load());
+  }
   Timer? _poll;
   ModalRoute<dynamic>? _route;
   bool _visible = true;
@@ -246,7 +266,7 @@ class _WebVideoPageState extends State<WebVideoPage>
         final target = await SourceManager.instance.webVideo(
           widget.work.source,
           widget.work.id,
-          episodeId: widget.episodeId,
+          episodeId: _episode ?? widget.episodeId,
           cancelToken: request,
         );
         if (!mounted || !_visible || generation != _generation) return;
@@ -701,7 +721,7 @@ class _WebVideoPageState extends State<WebVideoPage>
       children: [
         Expanded(
           child: OutlinedButton.icon(
-            onPressed: () => _page('__pkPrev'),
+            onPressed: () => _step(-1),
             icon: const Icon(Icons.skip_previous_rounded),
             label: const Text('ก่อนหน้า'),
           ),
@@ -709,7 +729,7 @@ class _WebVideoPageState extends State<WebVideoPage>
         const SizedBox(width: 8),
         Expanded(
           child: FilledButton.icon(
-            onPressed: () => _page('__pkNext'),
+            onPressed: () => _step(1),
             icon: const Icon(Icons.skip_next_rounded),
             label: const Text('ตอนถัดไป'),
           ),
@@ -1008,6 +1028,27 @@ class _WebVideoPageState extends State<WebVideoPage>
                   child: ColoredBox(
                     color: Colors.black,
                     child: Center(child: CircularProgressIndicator()),
+                  ),
+                ),
+              if (policy != null && policy.script != null && _fullscreen && _found)
+                Positioned(
+                  top: 4,
+                  right: 8,
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'ก่อนหน้า',
+                        color: Colors.white70,
+                        onPressed: () => _step(-1),
+                        icon: const Icon(Icons.skip_previous_rounded),
+                      ),
+                      IconButton(
+                        tooltip: 'ตอนถัดไป',
+                        color: Colors.white70,
+                        onPressed: () => _step(1),
+                        icon: const Icon(Icons.skip_next_rounded),
+                      ),
+                    ],
                   ),
                 ),
               if (_error != null)

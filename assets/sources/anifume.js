@@ -12,14 +12,6 @@
   // window.__pkPrev / __pkNext / __pkSrc. The player iframe is same-origin, so its <video> can be driven here.
   const PLAYER_SCRIPT = `(function(){
     var tries = 0, root = null, hideTimer = null, frame = null, ui = {};
-    var num = function(t){ var m = /ตอนที่\\s*(\\d+)/.exec(t || ''); return m ? parseInt(m[1], 10) : null; };
-    var cur = num(document.title);
-    var eps = {};
-    [].forEach.call(document.querySelectorAll('a[href]'), function(a){
-      var n = num(a.textContent); if (n !== null && !eps[n]) eps[n] = a.href;
-    });
-    window.__pkPrev = function(){ if (cur !== null && eps[cur - 1]) location.href = eps[cur - 1]; };
-    window.__pkNext = function(){ if (cur !== null && eps[cur + 1]) location.href = eps[cur + 1]; };
     window.__pkSrc = function(){ var v = video(); return v ? (v.currentSrc || v.src || '') : ''; };
     function video(){ try { return frame && frame.contentDocument.querySelector('video'); } catch (e) { return null; } }
     function fmt(t){ if (!isFinite(t)) t = 0; t = Math.floor(t); var m = Math.floor(t / 60), s = t % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
@@ -27,7 +19,6 @@
     function show(){
       if (!root) return;
       root.style.visibility = 'visible'; root.style.opacity = '1';
-      ui.top.style.display = isFull() ? 'flex' : 'none';
       clearTimeout(hideTimer);
       hideTimer = setTimeout(function(){ root.style.opacity = '0'; setTimeout(function(){ if (root.style.opacity === '0') root.style.visibility = 'hidden'; }, 300); }, 3500);
     }
@@ -40,13 +31,6 @@
     function build(){
       root = mk('div', 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:none;opacity:0;transition:opacity .25s;font-family:sans-serif;');
       root.className = '__pkbar';
-      ui.top = mk('div', 'position:absolute;left:0;right:0;top:0;height:40px;background:rgba(28,28,30,.7);display:none;align-items:center;justify-content:space-between;padding:0 14px;color:#F2F2F7;font-size:13px;pointer-events:auto;');
-      ui.top.appendChild(mk('span', '', document.title.replace(/\\s*-\\s*Anifume.*$/, '')));
-      var tb = mk('span', 'display:flex;gap:8px;');
-      if (cur !== null && eps[cur - 1]) tb.appendChild(btn('ก่อนหน้า', 'font-size:13px;border:1px solid #48484A;border-radius:6px;padding:4px 10px;', window.__pkPrev));
-      if (cur !== null && eps[cur + 1]) tb.appendChild(btn('ตอนถัดไป', 'font-size:13px;background:#A56BFF;color:#1C1C1E;border-radius:6px;padding:4px 10px;', window.__pkNext));
-      ui.top.appendChild(tb);
-      root.appendChild(ui.top);
       var mid = mk('div', 'position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;gap:34px;');
       mid.appendChild(btn('⟲10', '', function(){ var v = video(); if (v) v.currentTime = Math.max(0, v.currentTime - 10); }));
       ui.play = btn('⏸', 'width:56px;height:56px;border-radius:50%;background:#A56BFF;color:#1C1C1E;padding:0;', function(){ var v = video(); if (v) { if (v.paused) v.play(); else v.pause(); } });
@@ -74,10 +58,18 @@
       }));
       root.appendChild(bot);
       document.body.appendChild(root);
-      try { frame.contentDocument.addEventListener('touchstart', show, true); frame.contentDocument.addEventListener('click', show, true); } catch (e) {}
       document.addEventListener('fullscreenchange', show);
       document.addEventListener('webkitfullscreenchange', show);
       setInterval(function(){
+        try {
+          var fd = frame.contentDocument;
+          if (fd && fd.head && !fd.getElementById('__pkcss')) {
+            var cs = fd.createElement('style'); cs.id = '__pkcss';
+            cs.textContent = '.jw-controls,.jw-controlbar,.jw-display,.jw-display-container,.jw-controls-backdrop,.jw-title,.jw-nextup-container,.jw-settings-menu,.jw-logo,.jw-rightclick,.jw-icon-rewind,.jw-icon-display{display:none!important}';
+            fd.head.appendChild(cs);
+            fd.addEventListener('touchstart', show, true); fd.addEventListener('click', show, true);
+          }
+        } catch (e) {}
         var v = video(); if (!v) return;
         ui.cur.textContent = fmt(v.currentTime); ui.dur.textContent = fmt(v.duration);
         ui.fill.style.width = (v.duration ? Math.min(100, v.currentTime / v.duration * 100) : 0) + '%';
@@ -123,7 +115,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.7', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.8', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,
