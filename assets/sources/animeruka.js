@@ -21,7 +21,7 @@
   const FEEDS = { latest: '', movies: 'movies', anime: 'anime' };
 
   Park.register({
-    key: 'animeruka', name: 'AnimeRuka', version: '0.0.2', minAppVersion: '0.13.6',
+    key: 'animeruka', name: 'AnimeRuka', version: '0.0.3', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#EF4444', language: 'th',
     description: 'อนิเมะซับไทย/พากย์ไทย (animeruka.com)',
     homepage: ORIGIN,
@@ -129,11 +129,28 @@
         ep = d.chapters?.[0]?.id || '';
       }
       if (!ep || !SLUG.test(ep)) throw missing();
-      return {
-        url: `${ORIGIN}/ep/${ep}/`,
+      // Open only the player embed (no site banners/menus). Falls back to the episode page if it can't be resolved.
+      const page = `${ORIGIN}/ep/${ep}/`;
+      const fallback = {
+        url: page,
         navigationDomains: ['animeruka.com'],
         frameDomains: ['animemami.xyz', 'abyssplayer.com', 'player.abyssplayer.com', 'ok.ru'],
       };
+      try {
+        const html = await this.http.text(page, { timeout: 20000, headers: { Referer: ORIGIN + '/' } });
+        const post = /data-post=['"](\d+)['"]/.exec(html)?.[1];
+        if (!post) return fallback;
+        for (const nume of [1, 2, 3]) {
+          try {
+            const r = await this.http.json(`${ORIGIN}/wp-json/dooplayer/v2/${post}/tv/${nume}`, { timeout: 15000, headers: { Referer: page } });
+            const u = new URL(String(r?.embed_url || ''));
+            if (u.protocol !== 'https:' || u.port) continue;
+            const host = u.hostname.split('.').slice(-2).join('.');
+            return { url: u.href, navigationDomains: [host], frameDomains: [host, 'animemami.xyz', 'abyssplayer.com', 'ok.ru'] };
+          } catch (e) { /* try next player */ }
+        }
+      } catch (e) { /* fall through */ }
+      return fallback;
     },
   });
 })();
