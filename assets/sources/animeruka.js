@@ -6,6 +6,53 @@
  * the frame host list may need extending if a player stays blank. */
 (function () {
   const ORIGIN = 'https://animeruka.com';
+
+  // Injected into the real episode page: pick the server, then hide everything except the player and
+  // stretch it to the whole screen (no banners, menus or scrolling).
+  function playerScript(n) {
+    return `(function () {
+  var N = ${n}, tries = 0, picked = false, firstSrc = null;
+  var css = document.createElement('style');
+  css.textContent = 'body>*:not(.__pv_keep){display:none!important}.__pv_hide{display:none!important}' +
+    '.__pv_anc{position:static!important;transform:none!important;margin:0!important;padding:0!important;' +
+    'width:100%!important;height:100%!important;max-width:none!important;overflow:visible!important;float:none!important;filter:none!important}' +
+    '.__pv_if{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;' +
+    'border:0!important;z-index:2147483647!important;background:#000!important}' +
+    'html,body{background:#000!important;margin:0!important;padding:0!important;overflow:hidden!important}';
+  function frame() {
+    var list = document.querySelectorAll('#dooplay_player_content iframe, .source-box iframe, #playcontainer iframe, iframe');
+    for (var i = 0; i < list.length; i++) { if (list[i].src && /^https:/.test(list[i].src)) return list[i]; }
+    return null;
+  }
+  function layout(f) {
+    f.setAttribute('allowfullscreen', '');
+    f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media');
+    f.classList.add('__pv_if');
+    var a = f.parentElement;
+    while (a && a !== document.body) {
+      var sib = a.parentElement ? a.parentElement.children : [];
+      for (var k = 0; k < sib.length; k++) { if (sib[k] !== a && sib[k] !== css) sib[k].classList.add('__pv_hide'); }
+      a.classList.add('__pv_anc');
+      if (a.parentElement === document.body) a.classList.add('__pv_keep');
+      a = a.parentElement;
+    }
+  }
+  var timer = setInterval(function () {
+    tries++;
+    if (tries > 100) { clearInterval(timer); return; }
+    if (!document.querySelector('#playeroptionsul') && !frame()) return;
+    if (!css.parentNode) document.documentElement.appendChild(css);
+    var f = frame();
+    if (N > 1 && !picked) {
+      var opts = document.querySelectorAll('#playeroptionsul li[data-nume]');
+      if (opts.length >= N && f) { firstSrc = f.src; opts[N - 1].click(); picked = true; }
+      return;
+    }
+    if (f && (!picked || f.src !== firstSrc)) { layout(f); clearInterval(timer); }
+  }, 300);
+})();`;
+  }
+
   const SERVERS = ['หลัก', 'สำรอง 1', 'สำรอง 2'];
   const SLUG = /^[^/?#\s]{1,300}$/;
   const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
@@ -22,7 +69,7 @@
   const FEEDS = { latest: '', movies: 'movies', anime: 'anime' };
 
   Park.register({
-    key: 'animeruka', name: 'AnimeRuka', version: '0.0.7', minAppVersion: '0.13.6',
+    key: 'animeruka', name: 'AnimeRuka', version: '0.0.8', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#EF4444', language: 'th',
     description: 'อนิเมะซับไทย/พากย์ไทย (animeruka.com)',
     homepage: ORIGIN,
@@ -134,28 +181,13 @@
         ep = d.chapters?.[0]?.id || '';
       }
       if (!ep || !SLUG.test(ep)) throw missing();
-      // Open only the player embed (no site banners/menus). Falls back to the episode page if it can't be resolved.
       const page = `${ORIGIN}/ep/${ep}/`;
-      const fallback = {
+      return {
         url: page,
         navigationDomains: ['animeruka.com'],
-        frameDomains: ['animemami.xyz', 'abyssplayer.com', 'player.abyssplayer.com', 'ok.ru'],
+        frameDomains: ['animemami.xyz', 'abyssplayer.com', 'abyss.to', 'ok.ru', 'player24k.com'],
+        script: playerScript(only || 1),
       };
-      try {
-        const html = await this.http.text(page, { timeout: 20000, headers: { Referer: ORIGIN + '/' } });
-        const post = /data-post=['"](\d+)['"]/.exec(html)?.[1];
-        if (!post) return fallback;
-        for (const nume of only ? [only] : [1, 2, 3]) {
-          try {
-            const r = await this.http.json(`${ORIGIN}/wp-json/dooplayer/v2/${post}/tv/${nume}`, { timeout: 15000, headers: { Referer: page } });
-            const u = new URL(String(r?.embed_url || ''));
-            if (u.protocol !== 'https:' || u.port) continue;
-            const host = u.hostname.split('.').slice(-2).join('.');
-            return { url: u.href, referer: ORIGIN + '/', embedFrame: true, navigationDomains: [host, 'animeruka.com'], frameDomains: [host, 'animemami.xyz', 'abyssplayer.com', 'ok.ru'] };
-          } catch (e) { /* try next player */ }
-        }
-      } catch (e) { /* fall through */ }
-      return fallback;
     },
   });
 })();

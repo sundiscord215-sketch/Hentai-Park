@@ -9,6 +9,7 @@ class WebPlaybackPolicy {
     Iterable<String> frameDomains = const [],
     this.referer,
     this.embedFrame = false,
+    this.script,
   }) : navigationDomains = {registrableDomain(url.host), ...navigationDomains},
        frameDomains = {...frameDomains} {
     if (!safeUri(url) ||
@@ -29,6 +30,9 @@ class WebPlaybackPolicy {
             .cast<String>(),
         referer: _safeReferer(json['referer']),
         embedFrame: json['embedFrame'] == true && _safeReferer(json['referer']) != null,
+        script: json['script'] is String && (json['script'] as String).length <= 20000
+            ? json['script'] as String
+            : null,
       );
 
   static String? _safeReferer(Object? value) {
@@ -41,6 +45,9 @@ class WebPlaybackPolicy {
 
   /// Load the player inside a tiny page of the referer site (as the original site does), not as the top page.
   final bool embedFrame;
+
+  /// Bundled-plugin script run in the page once it has loaded (e.g. to isolate the player).
+  final String? script;
   final Uri url;
   final Set<String> navigationDomains;
   final Set<String> frameDomains;

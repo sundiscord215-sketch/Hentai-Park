@@ -633,6 +633,12 @@ class _WebVideoPageState extends State<WebVideoPage>
                             UserScriptInjectionTime.AT_DOCUMENT_START,
                         forMainFrameOnly: false,
                       ),
+                    if (policy.script != null)
+                      UserScript(
+                        source: policy.script!,
+                        injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
+                        forMainFrameOnly: true,
+                      ),
                     if (Platform.isAndroid || Platform.isIOS)
                       UserScript(
                         groupName: _androidProfile,
