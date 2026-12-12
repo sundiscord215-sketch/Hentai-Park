@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_log.dart';
 import '../core/localization.dart';
+import '../core/section.dart';
 import '../core/settings.dart';
 import '../engine/platform_bridge.dart';
 import '../library/backup.dart';
@@ -81,6 +82,7 @@ class _ShellState extends State<Shell> {
     updater.onProgress = _notifyProgress;
     updater.onFinished.add(_onUpdateFinished);
     _shelf.addListener(_shelfChanged);
+    ShellNav.goTab = _goTab;
     _taps = PlatformBridge.notificationTaps.listen(_onNotificationTap);
     PlatformBridge.takeLaunchPayload().then((p) {
       if (p != null) _onNotificationTap(p);
@@ -94,6 +96,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    if (ShellNav.goTab == _goTab) ShellNav.goTab = null;
     _discovery.dispose();
     _shelf.dispose();
     _unseenUpdates.dispose();
@@ -122,6 +125,13 @@ class _ShellState extends State<Shell> {
   void _popToShellRoot() {
     final navigator = Navigator.maybeOf(context);
     navigator?.popUntil((route) => route.isFirst);
+  }
+
+  void _goTab(int i) {
+    if (!mounted) return;
+    if (i == _shelfTab) _shelf.value = ShelfSegment.favorites;
+    _select(i);
+    _popToShellRoot();
   }
 
   void _openUpdates() {

@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 
 import '../../core/content_scope.dart';
 import '../../core/localization.dart';
+import '../../core/section.dart';
 import '../../core/settings.dart';
 import '../../core/titles.dart';
 import '../../engine/source_manager.dart';
 import '../../library/downloads.dart';
 import '../../library/library.dart';
 import '../../library/updater.dart';
+import '../hub/section_tabs.dart';
 import '../migration/migration_page.dart';
 import '../nav.dart';
 import '../theme.dart';
@@ -130,6 +132,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([
+        Sections.current,
         AppSettings.instance.watch(const {'libraryDisplay'}),
         for (final c in LibraryCollection.values)
           if (c != LibraryCollection.history) Library.instance.collection(c),
@@ -139,16 +142,26 @@ class _LibraryPageState extends State<LibraryPage> {
         _selected.removeWhere((uid) => !lib.isFavorite(uid));
         return Scaffold(
           appBar: _selected.isNotEmpty ? _selectionBar() : _appBar(context),
-          body: _LibraryTab(
-            category: _activeCategory,
-            query: _query.text,
-            scope: _scope,
-            selected: _selected,
-            onToggle: _toggle,
-            onScopeChanged: (scope) => setState(() => _scope = scope),
-            onCategoryChanged: (category) =>
-                setState(() => _category = category),
-            onRefresh: () => _update(_activeCategory),
+          body: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: SectionTabs(),
+              ),
+              Expanded(
+                child: _LibraryTab(
+                  category: _activeCategory,
+                  query: _query.text,
+                  scope: _scope,
+                  selected: _selected,
+                  onToggle: _toggle,
+                  onScopeChanged: (scope) => setState(() => _scope = scope),
+                  onCategoryChanged: (category) =>
+                      setState(() => _category = category),
+                  onRefresh: () => _update(_activeCategory),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -309,6 +322,7 @@ class _LibraryTab extends StatelessWidget {
 
     final list = lib.favorites(category: category).where((f) {
       final uid = f.item.uid;
+      if (!Sections.showing(f.item.source)) return false;
       if (!scope.contains(f.item.source, lib.domainOf(f.item))) return false;
       if (query.trim().isNotEmpty &&
           !normalizeTitle(f.item.title).contains(q)) {
@@ -404,7 +418,7 @@ class _LibraryTab extends StatelessWidget {
                     for (final f in Library.instance.favorites(
                       category: category,
                     ))
-                      f.item,
+                      if (Sections.showing(f.item.source)) f.item,
                   ],
                 ),
               ),

@@ -3,14 +3,15 @@ import 'package:flutter/material.dart';
 import '../../core/content_scope.dart';
 import '../../core/localization.dart';
 import '../../core/models.dart';
+import '../../core/section.dart';
 import '../../engine/source_manager.dart';
 import '../history/history_page.dart';
 import '../jav/actress_cache.dart';
 import '../jav/actress_catalog_page.dart';
 import '../nav.dart';
-import '../rankings/rankings_page.dart';
-import '../search/reverse_search_page.dart';
+import '../theme.dart';
 import 'hub_style.dart';
+import 'section_tabs.dart';
 
 class HubGroup {
   const HubGroup(this.id, this.title, this.icon, this.sources, this.scope);
@@ -78,7 +79,8 @@ const hubGroups = <HubGroup>[
   ),
 ];
 
-/// Custom build: dark/purple home with one numbered card per category.
+/// Custom build: dark/purple home with two areas (general / NSFW), a row of
+/// shortcuts and one numbered card per category.
 class HubHome extends StatefulWidget {
   const HubHome({super.key});
 
@@ -90,7 +92,35 @@ class _HubHomeState extends State<HubHome> {
   @override
   void initState() {
     super.initState();
-    ActressCache.instance.warm();
+    ActressCache.instance.startBackground();
+  }
+
+  Widget _shortcut(IconData icon, String label, VoidCallback onTap,
+      {bool filled = false}) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: filled ? HubStyle.purple : null,
+            border: Border.all(color: filled ? HubStyle.purple : Colors.white),
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: Colors.white, size: 20),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -99,86 +129,98 @@ class _HubHomeState extends State<HubHome> {
       color: HubStyle.bg,
       child: SafeArea(
         bottom: false,
-        child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
-          const HubTitle('PARK'),
-          const SizedBox(height: 6),
-          Text(
-            tr('选择分类'),
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: HubStyle.purple,
-                  shape: const RoundedRectangleBorder(),
+        child: ValueListenableBuilder<Section>(
+          valueListenable: Sections.current,
+          builder: (context, section, _) {
+            final nsfw = section == Section.nsfw;
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              children: [
+                const HubTitle('PARK'),
+                const SizedBox(height: 12),
+                const SectionTabs(dark: true),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    _shortcut(
+                      Icons.history_rounded,
+                      tr('历史'),
+                      () => Nav.push(context, const HistoryPage()),
+                      filled: true,
+                    ),
+                    const SizedBox(width: 6),
+                    _shortcut(Icons.search_rounded, tr('搜索'), () {
+                      if (nsfw) {
+                        Nav.openAggregateSearch(context);
+                      } else {
+                        context.toast(tr('敬请期待'));
+                      }
+                    }),
+                    const SizedBox(width: 6),
+                    _shortcut(
+                      Icons.download_rounded,
+                      tr('下载'),
+                      () => ShellNav.goTab?.call(2),
+                    ),
+                    const SizedBox(width: 6),
+                    _shortcut(
+                      Icons.star_outline_rounded,
+                      tr('收藏'),
+                      () => ShellNav.goTab?.call(1),
+                    ),
+                  ],
                 ),
-                onPressed: () => Nav.push(context, const HistoryPage()),
-                child: Text(tr('继续')),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white),
-                  shape: const RoundedRectangleBorder(),
-                ),
-                onPressed: () => Nav.openAggregateSearch(context),
-                child: Text(tr('聚合搜索')),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: Colors.white70),
-                onPressed: () => Nav.push(context, const RankingsPage()),
-                icon: const Icon(Icons.leaderboard_outlined, size: 18),
-                label: Text(tr('排行')),
-              ),
-              TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: Colors.white70),
-                onPressed: () => Nav.push(context, const ReverseSearchPage()),
-                icon: const Icon(Icons.image_search_outlined, size: 18),
-                label: Text(tr('搜图')),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.25,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              for (var i = 0; i < hubGroups.length; i++)
-                HubCard(
-                  index: i + 1,
-                  icon: hubGroups[i].icon,
-                  title: tr(hubGroups[i].title),
-                  subtitle: '${hubGroups[i].sources.length}',
-                  onTap: () => Nav.push(
-                    context,
-                    HubGroupPage(group: hubGroups[i]),
+                const SizedBox(height: 14),
+                if (!nsfw)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    child: Column(
+                      children: [
+                        Text(
+                          tr('敬请期待'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tr('添加通用站点后显示在这里'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  GridView.count(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.25,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: [
+                      for (var i = 0; i < hubGroups.length; i++)
+                        HubCard(
+                          index: i + 1,
+                          icon: hubGroups[i].icon,
+                          title: tr(hubGroups[i].title),
+                          subtitle: '${hubGroups[i].sources.length}',
+                          onTap: () => Nav.push(
+                            context,
+                            HubGroupPage(group: hubGroups[i]),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-              HubCard(
-                index: hubGroups.length + 1,
-                icon: Icons.history_rounded,
-                title: tr('历史'),
-                onTap: () => Nav.push(context, const HistoryPage()),
-              ),
-            ],
-          ),
-        ],
-      ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

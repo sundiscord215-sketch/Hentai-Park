@@ -64,6 +64,7 @@ flutter:
     - assets/runtime/
     - assets/sources/
     - assets/i18n/
+    - assets/data/
     - assets/tag_translations/ehentai/
     - assets/tag_translations/nhentai/
     - assets/tag_translations/jm/

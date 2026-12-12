@@ -188,8 +188,13 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
             _range.contains(s.key, s.manifest!.category),
       )
       .toList();
+  /// Solo mode searches only sites that can filter single-actress works (MissAV).
   List<InstalledSource> get _targets => _eligible
       .where((s) => !AppSettings.instance.aggregateExcluded.contains(s.key))
+      .where(
+        (s) =>
+            !_solo || s.manifest!.searchFilters.any((f) => f.key == 'solo'),
+      )
       .toList();
 
   void _changeRange(ContentScope range) {
@@ -584,7 +589,7 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
                                   source: s.key,
                                   showBlocked: _showBlocked,
                                   hidePreviews: _hidePreviews,
-                                  soloOnly: _solo,
+                                  soloOnly: false,
                                   sourceManager: _sources,
                                   multiSearch: _multiSearches[s.key],
                                   keyword: _submitted,

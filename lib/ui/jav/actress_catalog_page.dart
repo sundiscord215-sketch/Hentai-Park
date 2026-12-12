@@ -18,117 +18,22 @@ class ActressCatalogPage extends StatefulWidget {
   State<ActressCatalogPage> createState() => _ActressCatalogPageState();
 }
 
-class _Entry {
-  _Entry(this.keyword, this.title, this.cover, [this.subtitle = '']);
-  final String keyword;
-  final String title;
-  final String cover;
-  final String subtitle;
-}
-
 class _ActressCatalogPageState extends State<ActressCatalogPage> {
   static const _source = 'missav';
-  static const _feed = 'actresses';
-  final _scroll = ScrollController();
   final _query = TextEditingController();
-  final List<_Entry> _items = [];
-  int _page = 0;
-  bool _loading = false;
-  bool _more = true;
   bool _starredOnly = false;
-  Object? _error;
 
   @override
   void initState() {
     super.initState();
     ActressStars.instance.load();
-    ActressStars.instance.addListener(_stars);
-    _scroll.addListener(() {
-      if (_scroll.hasClients &&
-          _scroll.position.pixels >= _scroll.position.maxScrollExtent - 400) {
-        _loadMore();
-      }
-    });
-    _init();
-  }
-
-  Future<void> _init() async {
-    final cache = ActressCache.instance;
-    await cache.load();
-    if (!mounted) return;
-    if (cache.items.isNotEmpty) {
-      setState(() {
-        for (final m in cache.items) {
-          _items.add(
-            _Entry(
-              m['keyword'] ?? '',
-              m['title'] ?? '',
-              m['cover'] ?? '',
-              m['subtitle'] ?? '',
-            ),
-          );
-        }
-        _page = cache.pages;
-      });
-      cache.page(_page + 1).then((_) {}, onError: (Object _) {});
-    } else {
-      await _loadMore();
-    }
-  }
-
-  void _stars() {
-    if (mounted) setState(() {});
+    ActressCache.instance.startBackground();
   }
 
   @override
   void dispose() {
-    ActressStars.instance.removeListener(_stars);
-    _scroll.dispose();
     _query.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadMore() async {
-    if (_loading || !_more) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final result = await ActressCache.instance.page(_page + 1);
-      if (!mounted) return;
-      setState(() {
-        _page += 1;
-        final seen = _items.map((e) => e.keyword).toSet();
-        for (final item in result.items) {
-          final raw = (item.json['keyword'] as String?)?.trim();
-          final keyword = (raw == null || raw.isEmpty) ? item.title : raw;
-          if (seen.add(keyword)) {
-            _items.add(_Entry(keyword, item.title, item.cover, item.subtitle));
-          }
-        }
-        _more = result.hasNext && result.items.isNotEmpty;
-        _loading = false;
-      });
-      ActressCache.instance.remember([
-        for (final e in _items)
-          {
-            'keyword': e.keyword,
-            'title': e.title,
-            'cover': e.cover,
-            'subtitle': e.subtitle,
-          },
-      ], _page);
-      if (_more) {
-        ActressCache.instance.page(_page + 1).then((_) {}, onError: (Object _) {});
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e;
-        _loading = false;
-      });
-    }
   }
 
   void _open(String keyword) {
@@ -139,41 +44,35 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
     );
   }
 
-  List<_Entry> _visible() {
+  List<ActressEntry> _visible() {
     final stars = ActressStars.instance;
     final q = _query.text.trim().toLowerCase();
-    Iterable<_Entry> list = _items;
     if (_starredOnly) {
-      list = [
+      return [
         for (final s in stars.items)
-          _Entry(
-            s['keyword'] ?? '',
-            s['title'] ?? '',
-            s['cover'] ?? '',
-            s['subtitle'] ?? '',
-          ),
+          if (q.isEmpty ||
+              '${s['title']} ${s['subtitle']} ${s['keyword']}'
+                  .toLowerCase()
+                  .contains(q))
+            ActressEntry(
+              keyword: s['keyword'] ?? '',
+              title: s['title'] ?? '',
+              subtitle: s['subtitle'] ?? '',
+              cover: s['cover'] ?? '',
+              search: '',
+            ),
       ];
     }
-    if (q.isNotEmpty) {
-      list = list.where(
-        (e) =>
-            e.title.toLowerCase().contains(q) ||
-            e.subtitle.toLowerCase().contains(q) ||
-            e.keyword.toLowerCase().contains(q),
-      );
+    final starred = <ActressEntry>[];
+    final rest = <ActressEntry>[];
+    for (final e in ActressCache.instance.all) {
+      if (q.isNotEmpty && !e.search.contains(q)) continue;
+      (stars.has(e.keyword) ? starred : rest).add(e);
     }
-    final out = list.toList();
-    if (!_starredOnly) {
-      out.sort((a, b) {
-        final sa = stars.has(a.keyword) ? 0 : 1;
-        final sb = stars.has(b.keyword) ? 0 : 1;
-        return sa.compareTo(sb);
-      });
-    }
-    return out;
+    return [...starred, ...rest];
   }
 
-  Widget _card(_Entry e) {
+  Widget _card(ActressEntry e) {
     final starred = ActressStars.instance.has(e.keyword);
     return InkWell(
       onTap: () => _open(e.keyword),
@@ -259,9 +158,15 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([ActressCache.instance, ActressStars.instance]),
+    builder: (context, _) => _scaffold(context),
+  );
+
+  Widget _scaffold(BuildContext context) {
     final list = _visible();
     final q = _query.text.trim();
+    final cache = ActressCache.instance;
     return Scaffold(
       backgroundColor: HubStyle.bg,
       appBar: AppBar(
@@ -328,7 +233,7 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
               ),
             ),
           Expanded(
-            child: list.isEmpty && !_loading
+            child: list.isEmpty
                 ? Center(
                     child: Text(
                       tr('没有内容'),
@@ -336,7 +241,6 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
                     ),
                   )
                 : GridView.builder(
-                    controller: _scroll,
                     padding: const EdgeInsets.all(12),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
@@ -349,22 +253,15 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
                     itemBuilder: (context, i) => _card(list[i]),
                   ),
           ),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: CircularProgressIndicator(color: HubStyle.purple),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              cache.finished
+                  ? '${cache.all.length}'
+                  : '${cache.all.length} · ...',
+              style: const TextStyle(color: Colors.white38, fontSize: 11),
             ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: HubStyle.purple,
-                ),
-                onPressed: _loadMore,
-                child: Text(tr('重试')),
-              ),
-            ),
+          ),
         ],
       ),
     );

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/content_scope.dart';
 import '../../core/localization.dart';
 import '../../core/models.dart';
+import '../../core/section.dart';
 import '../../core/settings.dart';
 import '../../engine/source_manager.dart';
 import '../../library/library.dart';
@@ -109,6 +110,7 @@ class _HistoryPageState extends State<HistoryPage> {
     return TranslationPage(
       child: ListenableBuilder(
         listenable: Listenable.merge([
+          Sections.current,
           Library.instance.collection(LibraryCollection.history),
           AppSettings.instance.watch(const {'domainOrder'}),
           AppSettings.instance.watch(const {'historyDisplay'}),
@@ -118,6 +120,7 @@ class _HistoryPageState extends State<HistoryPage> {
           final q = _query.text.trim().toLowerCase();
           final list = Library.instance
               .history(scope: _scope)
+              .where((h) => Sections.showing(h.item.source))
               .where((h) => q.isEmpty || h.item.title.toLowerCase().contains(q))
               .toList();
           final visible = list.map((h) => h.uid).toSet();

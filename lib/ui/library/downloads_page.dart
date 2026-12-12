@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../core/content_scope.dart';
 import '../../core/localization.dart';
 import '../../core/models.dart';
+import '../../core/section.dart';
 import '../../core/settings.dart';
 import '../../core/titles.dart';
 import '../../engine/source_manager.dart';
@@ -21,6 +22,7 @@ import '../../video/offline_video_export.dart';
 import '../detail/detail_download.dart';
 import '../detail/detail_page.dart';
 import '../game/game_resources.dart';
+import '../hub/section_tabs.dart';
 import '../kit/adaptive_sheet.dart';
 import '../nav.dart';
 import '../theme.dart';
@@ -169,6 +171,7 @@ class DownloadsPageState extends State<DownloadsPage> {
           listenable: Listenable.merge(
             widget.active
                 ? [
+                    Sections.current,
                     dm,
                     games,
                     _displayChanges,
@@ -208,9 +211,12 @@ class DownloadsPageState extends State<DownloadsPage> {
                 )
                 .toList();
             final scopeItems = [
-              for (final task in tasks) task.item,
-              for (final task in gameTasks) task.item,
-              for (final task in recordings) task.item,
+              for (final task in tasks)
+                if (Sections.showing(task.item.source)) task.item,
+              for (final task in gameTasks)
+                if (Sections.showing(task.item.source)) task.item,
+              for (final task in recordings)
+                if (Sections.showing(task.item.source)) task.item,
             ];
             return Column(
               children: [
@@ -220,6 +226,10 @@ class DownloadsPageState extends State<DownloadsPage> {
                     content: Text(tr('已开启"仅在 Wi-Fi 下下载"，连接 Wi-Fi 后自动继续')),
                     actions: [const SizedBox.shrink()],
                   ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: SectionTabs(),
+                ),
                 _toolbar(context),
                 ContentScopeSelector(
                   scope: _scope,
@@ -549,6 +559,7 @@ class DownloadsPageState extends State<DownloadsPage> {
 
   bool _matches(WorkItem item, String uid) {
     final query = normalizeTitle(_query.text.trim());
+    if (!Sections.showing(item.source)) return false;
     if (!_scope.contains(item.source, Library.instance.domainOf(item))) {
       return false;
     }
@@ -569,6 +580,7 @@ class DownloadsPageState extends State<DownloadsPage> {
   }
 
   bool _matchesSource(String source) {
+    if (!Sections.showing(source)) return false;
     if (_scope.sourceKey != null && _scope.sourceKey != source) return false;
     final category = SourceManager.instance.manifest(source)?.category;
     return _scope.category == null || category == _scope.category;
