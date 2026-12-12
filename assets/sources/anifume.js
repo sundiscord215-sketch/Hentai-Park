@@ -1,0 +1,110 @@
+/* Anifume (anifume.com) — Thai-subbed anime listing, custom CMS.
+ * Confirmed on the live site 2026-12-12: list (/, /page/N), search (/search/<kw>, /search/<kw>/page/N),
+ * series page (/<id>) with episode links (/<id>/<token>). The player is injected by the site's script on the
+ * episode page, so playback opens the episode page in the app's web player (webVideo).
+ * NOT confirmed: which hosts the player frame uses (frameDomains is empty — if the player stays blank,
+ * the host has to be added). Not run in the app yet. */
+(function () {
+  const ORIGIN = 'https://anifume.com';
+  const ID = /^\d{1,9}$/;
+  const TOKEN = /^[A-Za-z0-9_-]{4,80}$/;
+  const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
+  const missing = () => Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
+  const idOf = (v) => { const s = String(v ?? ''); if (!ID.test(s)) throw missing(); return s; };
+  const absolute = (value) => {
+    const raw = String(value || '').trim();
+    if (!raw || raw.startsWith('data:')) return '';
+    try { const u = new URL(raw, ORIGIN); u.protocol = 'https:'; return u.href; } catch (_) { return ''; }
+  };
+  const segs = (href) => {
+    try { const u = new URL(href, ORIGIN); return u.hostname.replace(/^www\./, '') === 'anifume.com' ? u.pathname.split('/').filter(Boolean) : []; } catch (_) { return []; }
+  };
+
+  Park.register({
+    key: 'anifume', name: 'Anifume', version: '0.0.1', minAppVersion: '0.13.6',
+    type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
+    description: 'อนิเมะซับไทย (anifume.com)',
+    homepage: ORIGIN,
+    domains: ['anifume.com', 'www.anifume.com'],
+    linkPatterns: ['https?://(?:www\\.)?anifume\\.com/(\\d+)/?$'],
+    imageHeaders: { Referer: ORIGIN + '/' },
+    network: { mode: 'auto' },
+    defaultFeed: 'latest',
+    feeds: [{ key: 'latest', label: 'ล่าสุด' }],
+    searchHint: 'ใช้คำสั้นๆ เช่น sword หรือ one',
+
+    parseList(doc, page) {
+      const items = [];
+      const seen = new Set();
+      for (const a of doc.querySelectorAll('a[href]')) {
+        const s = segs(a.getAttribute('href') || '');
+        const img = a.querySelector('img');
+        if (!img || s.length !== 1 || !ID.test(s[0]) || seen.has(s[0])) continue;
+        seen.add(s[0]);
+        items.push({
+          id: s[0], mediaKind: 'video', coverAspect: 4 / 5,
+          title: (img.getAttribute('alt') || '').trim() || s[0],
+          cover: absolute(img.getAttribute('data-src') || img.getAttribute('src')),
+        });
+      }
+      let total = 0;
+      for (const a of doc.querySelectorAll('a[href*="/page/"]')) {
+        const m = /\/page\/(\d+)/.exec(a.getAttribute('href') || '');
+        if (m) total = Math.max(total, Number(m[1]));
+      }
+      return { items, page, hasNext: total > page, totalPages: total || undefined };
+    },
+
+    async page(path) {
+      const html = await this.http.text(ORIGIN + path, { timeout: 20000, headers: { Referer: ORIGIN + '/' } });
+      const doc = Park.html.parse(html);
+      if (/Just a moment/i.test(doc.title || '')) throw Park.error('CLOUDFLARE', 'เว็บขอให้ยืนยันตัวตน (Cloudflare)');
+      return doc;
+    },
+
+    async feed(key, { page = 1 } = {}) {
+      const n = Math.max(1, Math.floor(Number(page) || 1));
+      return this.parseList(await this.page(n > 1 ? `/page/${n}` : '/'), n);
+    },
+
+    async search({ keyword = '', page = 1 } = {}) {
+      const q = String(keyword).trim();
+      const n = Math.max(1, Math.floor(Number(page) || 1));
+      if (!q) return this.feed('latest', { page: n });
+      const base = `/search/${encodeURIComponent(q)}`;
+      return this.parseList(await this.page(n > 1 ? `${base}/page/${n}` : base), n);
+    },
+
+    async detail(value) {
+      const id = idOf(value);
+      const doc = await this.page(`/${id}`);
+      const title = text(doc.querySelector('h1')) || text(doc.querySelector('title')).replace(/\s*-\s*Anifume\s*$/i, '');
+      if (!title) throw missing();
+      const cover = doc.querySelector('meta[property="og:image"]')?.getAttribute('content') || doc.querySelector('img')?.getAttribute('src') || '';
+      const chapters = [];
+      const seen = new Set();
+      for (const a of doc.querySelectorAll('a[href]')) {
+        const s = segs(a.getAttribute('href') || '');
+        if (s.length !== 2 || s[0] !== id || !TOKEN.test(s[1]) || seen.has(s[1])) continue;
+        seen.add(s[1]);
+        const name = text(a).replace(/^.*?(ตอนที่\s*\d+.*)$/, '$1');
+        chapters.push({ id: s[1], title: name || s[1] });
+      }
+      return {
+        id, title, cover: absolute(cover), url: `${ORIGIN}/${id}`,
+        chapters: chapters.length ? chapters : null, tags: [], mediaKind: 'video',
+      };
+    },
+
+    async webVideo(value, episodeId) {
+      const id = idOf(value);
+      let ep = episodeId && episodeId !== '_' ? String(episodeId) : '';
+      if (!ep) {
+        const d = await this.detail(id);
+        ep = d.chapters?.[0]?.id || '';
+      }
+      if (!ep || !TOKEN.test(ep)) throw missing();
+      return { url: `${ORIGIN}/${id}/${ep}`, navigationDomains: ['anifume.com'], frameDomains: [] };
+    },
+  });
+})();

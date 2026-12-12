@@ -14,15 +14,39 @@ import 'hub_style.dart';
 import 'section_tabs.dart';
 
 class HubGroup {
-  const HubGroup(this.id, this.title, this.icon, this.sources, this.scope);
+  const HubGroup(
+    this.id,
+    this.title,
+    this.icon,
+    this.sources,
+    this.scope, {
+    this.section = Section.nsfw,
+  });
   final String id;
   final String title;
   final IconData icon;
   final List<String> sources;
   final ContentScope scope;
+  final Section section;
 }
 
 const hubGroups = <HubGroup>[
+  HubGroup(
+    'manga',
+    '漫画',
+    Icons.auto_stories_outlined,
+    ['gomangax', 'upmanga'],
+    ContentScope.all(),
+    section: Section.general,
+  ),
+  HubGroup(
+    'anime',
+    '动漫',
+    Icons.live_tv_outlined,
+    ['animeruka', 'anifume'],
+    ContentScope.all(),
+    section: Section.general,
+  ),
   HubGroup(
     'doujin',
     '同人志',
@@ -132,7 +156,10 @@ class _HubHomeState extends State<HubHome> {
         child: ValueListenableBuilder<Section>(
           valueListenable: Sections.current,
           builder: (context, section, _) {
-            final nsfw = section == Section.nsfw;
+            final groups = [
+              for (final g in hubGroups)
+                if (g.section == section) g,
+            ];
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
               children: [
@@ -149,13 +176,11 @@ class _HubHomeState extends State<HubHome> {
                       filled: true,
                     ),
                     const SizedBox(width: 6),
-                    _shortcut(Icons.search_rounded, tr('搜索'), () {
-                      if (nsfw) {
-                        Nav.openAggregateSearch(context);
-                      } else {
-                        context.toast(tr('敬请期待'));
-                      }
-                    }),
+                    _shortcut(
+                      Icons.search_rounded,
+                      tr('搜索'),
+                      () => Nav.openAggregateSearch(context),
+                    ),
                     const SizedBox(width: 6),
                     _shortcut(
                       Icons.download_rounded,
@@ -171,52 +196,27 @@ class _HubHomeState extends State<HubHome> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                if (!nsfw)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 48),
-                    child: Column(
-                      children: [
-                        Text(
-                          tr('敬请期待'),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                          ),
+                GridView.count(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 1.25,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    for (var i = 0; i < groups.length; i++)
+                      HubCard(
+                        index: i + 1,
+                        icon: groups[i].icon,
+                        title: tr(groups[i].title),
+                        subtitle: '${groups[i].sources.length}',
+                        onTap: () => Nav.push(
+                          context,
+                          HubGroupPage(group: groups[i]),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          tr('添加通用站点后显示在这里'),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  GridView.count(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.25,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    children: [
-                      for (var i = 0; i < hubGroups.length; i++)
-                        HubCard(
-                          index: i + 1,
-                          icon: hubGroups[i].icon,
-                          title: tr(hubGroups[i].title),
-                          subtitle: '${hubGroups[i].sources.length}',
-                          onTap: () => Nav.push(
-                            context,
-                            HubGroupPage(group: hubGroups[i]),
-                          ),
-                        ),
-                    ],
-                  ),
+                      ),
+                  ],
+                ),
               ],
             );
           },

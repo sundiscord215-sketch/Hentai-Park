@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/content_scope.dart';
 import '../../core/localization.dart';
+import '../../core/section.dart';
 import '../../core/models.dart';
 import '../../core/settings.dart';
 import '../../core/tag_blocklist.dart';
@@ -185,6 +186,7 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
             s.manifest!.can('search') &&
             s.manifest!.metadataOnly == widget.metadataOnly &&
             !s.manifest!.rankingOnly &&
+            Sections.showing(s.key) &&
             _range.contains(s.key, s.manifest!.category),
       )
       .toList();

@@ -281,6 +281,46 @@
       "file": "alphahen.js",
       "description": "อนิเมะ H ซับไทย (alpha-hen.com)",
       "minAppVersion": "0.13.6"
+    },
+    {
+      "key": "gomangax",
+      "name": "Go-Manga",
+      "version": "0.0.1",
+      "minAppVersion": "0.9.2",
+      "type": "comic",
+      "category": "other",
+      "file": "gomangax.js",
+      "description": "มังงะ/มันฮวาแปลไทย (go-mangax.com)"
+    },
+    {
+      "key": "upmanga",
+      "name": "Up-Manga",
+      "version": "0.0.1",
+      "minAppVersion": "0.9.2",
+      "type": "comic",
+      "category": "other",
+      "file": "upmanga.js",
+      "description": "มังงะ/มันฮวาแปลไทย (up-manga.com)"
+    },
+    {
+      "key": "animeruka",
+      "name": "AnimeRuka",
+      "version": "0.0.1",
+      "minAppVersion": "0.13.6",
+      "type": "video",
+      "category": "anime",
+      "file": "animeruka.js",
+      "description": "อนิเมะซับไทย/พากย์ไทย (animeruka.com)"
+    },
+    {
+      "key": "anifume",
+      "name": "Anifume",
+      "version": "0.0.1",
+      "minAppVersion": "0.13.6",
+      "type": "video",
+      "category": "anime",
+      "file": "anifume.js",
+      "description": "อนิเมะซับไทย (anifume.com)"
     }
   ]
 }

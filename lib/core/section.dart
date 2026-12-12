@@ -10,7 +10,12 @@ class Sections {
 
   /// Sources that belong to the general area. Everything else is NSFW.
   /// Add normal manga / anime source keys here when they are installed.
-  static const generalSources = <String>{};
+  static const generalSources = <String>{
+    'gomangax',
+    'upmanga',
+    'animeruka',
+    'anifume',
+  };
 
   static final current = ValueNotifier<Section>(Section.general);
 
