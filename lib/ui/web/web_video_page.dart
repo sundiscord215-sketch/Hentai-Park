@@ -708,15 +708,6 @@ class _WebVideoPageState extends State<WebVideoPage>
                           : PermissionResponseAction.DENY,
                     );
                   },
-                  onReceivedError: (c, request, error) {
-                    if (_active(c, session)) {
-                      _log(
-                        'failure',
-                        stage: 'navigation',
-                        uri: Uri.tryParse(request.url.toString()),
-                      );
-                    }
-                  },
                   shouldOverrideUrlLoading: (c, action) async {
                     final uri = Uri.tryParse(
                       action.request.url?.toString() ?? '',
@@ -779,6 +770,13 @@ class _WebVideoPageState extends State<WebVideoPage>
                     }
                   },
                   onReceivedError: (c, request, error) {
+                    if (_active(c, session)) {
+                      _log(
+                        'failure',
+                        stage: 'navigation',
+                        uri: Uri.tryParse(request.url.toString()),
+                      );
+                    }
                     if (_active(c, session) && request.isForMainFrame == true) {
                       _failed();
                     }
