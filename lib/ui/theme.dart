@@ -37,10 +37,10 @@ class DesktopPageTransitionsBuilder extends PageTransitionsBuilder {
 /// instead of shadows, and weights no heavier than 600.
 class ParkTheme {
   /// Default accent: warm terracotta. The dark theme uses a slightly lighter tone.
-  static const defaultAccent = 0xFFC96442;
+  static const defaultAccent = 0xFFA56BFF;
 
   static Map<int, String> get accents => <int, String>{
-    defaultAccent: tr('陶土'),
+    defaultAccent: tr('紫罗兰'),
     0xFFB8862F: tr('琥珀'),
     0xFF5F8A62: tr('青苔'),
     0xFF4F6FB8: tr('靛蓝'),
@@ -83,7 +83,7 @@ class ParkTheme {
     var primary = accent;
     if (dark) {
       primary = accent.toARGB32() == defaultAccent
-          ? const Color(0xFFD97757)
+          ? const Color(0xFFA56BFF)
           : _lighten(accent, .08);
     }
     // 强调色同时用于表面上的小字号文字，不能只检查实心按钮的前景色。
@@ -111,14 +111,14 @@ class ParkTheme {
         onPrimary: onPrimary,
         primaryContainer: Color.alphaBlend(
           primary.withValues(alpha: .18),
-          const Color(0xFF11100F),
+          const Color(0xFF1C1C1E),
         ),
         onPrimaryContainer: _lighten(primary, .18),
         secondary: const Color(0xFFBFB9AE),
         onSecondary: const Color(0xFF1C1B19),
         secondaryContainer: Color.alphaBlend(
           primary.withValues(alpha: .16),
-          const Color(0xFF1C1B19),
+          const Color(0xFF1C1C1E),
         ),
         onSecondaryContainer: _lighten(primary, .16),
         tertiary: const Color(0xFFD9D4CA),
@@ -129,18 +129,18 @@ class ParkTheme {
         onError: const Color(0xFF2B0B09),
         errorContainer: const Color(0xFF4A1F1C),
         onErrorContainer: const Color(0xFFFFDAD6),
-        surface: const Color(0xFF11100F),
+        surface: const Color(0xFF1C1C1E),
         onSurface: ink,
         onSurfaceVariant: const Color(0xFFA39E94),
-        surfaceDim: const Color(0xFF0D0C0B),
-        surfaceBright: const Color(0xFF34322E),
-        surfaceContainerLowest: const Color(0xFF0B0A09),
-        surfaceContainerLow: const Color(0xFF181715),
-        surfaceContainer: const Color(0xFF1E1D1A),
-        surfaceContainerHigh: const Color(0xFF272522),
-        surfaceContainerHighest: const Color(0xFF312F2B),
+        surfaceDim: const Color(0xFF161618),
+        surfaceBright: const Color(0xFF3A3A3C),
+        surfaceContainerLowest: const Color(0xFF141416),
+        surfaceContainerLow: const Color(0xFF202022),
+        surfaceContainer: const Color(0xFF242426),
+        surfaceContainerHigh: const Color(0xFF2C2C2E),
+        surfaceContainerHighest: const Color(0xFF343436),
         outline: const Color(0xFF827C72),
-        outlineVariant: const Color(0xFF34322E),
+        outlineVariant: const Color(0xFF4A4A4C),
         shadow: Colors.black,
         scrim: Colors.black,
         inverseSurface: const Color(0xFFECE9E3),
@@ -189,7 +189,7 @@ class ParkTheme {
       scrim: Colors.black,
       inverseSurface: const Color(0xFF2B2926),
       onInverseSurface: const Color(0xFFF2EFE9),
-      inversePrimary: const Color(0xFFD97757),
+      inversePrimary: const Color(0xFFA56BFF),
       surfaceTint: Colors.transparent,
     );
   }
@@ -219,9 +219,7 @@ class ParkTheme {
         ? scheme.surfaceContainerHighest
         : scheme.surfaceContainerHigh;
     final hairline = BorderSide(color: scheme.outlineVariant, width: .8);
-    final OutlinedBorder pill = desktop
-        ? const RoundedRectangleBorder(borderRadius: Radii.tiny)
-        : const StadiumBorder();
+    const OutlinedBorder pill = RoundedRectangleBorder();
     final selectedTint = scheme.secondaryContainer;
     final focusRing = BorderSide(color: scheme.primary, width: 2);
     final label = text.labelLarge?.copyWith(fontWeight: FontWeight.w600);
@@ -251,14 +249,14 @@ class ParkTheme {
         backgroundColor: navigationColor(scheme),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        indicatorColor: selectedTint,
-        indicatorShape: const StadiumBorder(),
+        indicatorColor: Colors.transparent,
+        indicatorShape: const RoundedRectangleBorder(),
         height: 68,
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
             size: 24,
             color: states.contains(WidgetState.selected)
-                ? scheme.onSecondaryContainer
+                ? scheme.primary
                 : scheme.onSurfaceVariant,
           ),
         ),
@@ -291,7 +289,12 @@ class ParkTheme {
         color: card,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: const RoundedRectangleBorder(borderRadius: Radii.medium),
+        shape: RoundedRectangleBorder(
+          side: BorderSide(
+            color: scheme.onSurface.withValues(alpha: .3),
+            width: 1,
+          ),
+        ),
         clipBehavior: Clip.antiAlias,
       ),
       dividerTheme: DividerThemeData(

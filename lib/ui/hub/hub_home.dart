@@ -7,6 +7,8 @@ import '../../engine/source_manager.dart';
 import '../history/history_page.dart';
 import '../jav/actress_catalog_page.dart';
 import '../nav.dart';
+import '../rankings/rankings_page.dart';
+import '../search/reverse_search_page.dart';
 import 'hub_style.dart';
 
 class HubGroup {
@@ -83,7 +85,9 @@ class HubHome extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: HubStyle.bg,
-      child: ListView(
+      child: SafeArea(
+        bottom: false,
+        child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           const HubTitle('PARK'),
@@ -115,7 +119,25 @@ class HubHome extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                onPressed: () => Nav.push(context, const RankingsPage()),
+                icon: const Icon(Icons.leaderboard_outlined, size: 18),
+                label: Text(tr('排行')),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                onPressed: () => Nav.push(context, const ReverseSearchPage()),
+                icon: const Icon(Icons.image_search_outlined, size: 18),
+                label: Text(tr('搜图')),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           GridView.count(
             crossAxisCount: 2,
             mainAxisSpacing: 10,
@@ -144,6 +166,7 @@ class HubHome extends StatelessWidget {
             ],
           ),
         ],
+      ),
       ),
     );
   }

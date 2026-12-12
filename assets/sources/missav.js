@@ -11,7 +11,7 @@ Park.register({
   },
   key: 'missav',
   name: 'MissAV',
-  version: '0.0.16', minAppVersion: '0.13.6',
+  version: '0.0.17', minAppVersion: '0.13.6',
   type: 'video',
   category: 'jav',
   color: '#EF4444',
@@ -360,20 +360,21 @@ Park.register({
   },
   async actressFeed(req) {
     const page = Math.max(1, Number(req.page) || 1);
-    const {doc} = await this.getPage('/cn/actresses', page > 1 ? {page: String(page)} : {});
+    const {doc} = await this.getPage('/en/actresses', page > 1 ? {page: String(page)} : {});
     const items = [], seen = new Set();
     for (const a of doc.querySelectorAll('a[href*="/actresses/"]')) {
       const img = a.querySelector('img');
       let u;
       try { u = new URL(a.getAttribute('href'), this.BASE); } catch (_) { continue; }
-      if (!img || u.origin !== this.BASE || !/^\/(?:dm\d*\/)?cn\/actresses\/[^?#\/]+$/.test(u.pathname)) continue;
-      const path = u.pathname, id = this.actressId(path);
+      if (!img || u.origin !== this.BASE || !/^\/(?:dm\d*\/)?(?:cn|en)\/actresses\/[^?#\/]+$/.test(u.pathname)) continue;
+      const path = u.pathname.replace('/en/actresses/', '/cn/actresses/'), id = this.actressId(path);
       const cover = img.getAttribute('data-src') || img.getAttribute('src') || '';
-      const name = (img.getAttribute('alt') || '').trim() || decodeURIComponent(path.split('/').pop());
+      const jp = decodeURIComponent(path.split('/').pop());
+      const en = (img.getAttribute('alt') || '').trim();
       (this._actressPhotos ||= new Map()).set(id, cover);
       if (!/^https:\/\//.test(cover) || seen.has(id)) continue;
       seen.add(id);
-      items.push({id, title: name, cover, coverAspect: 1, keyword: decodeURIComponent(path.split('/').pop())});
+      items.push({id, title: jp, subtitle: en === jp ? '' : en, cover, coverAspect: 1, keyword: jp});
     }
     let totalPages = page;
     for (const a of doc.querySelectorAll('a[href*="page="]')) {

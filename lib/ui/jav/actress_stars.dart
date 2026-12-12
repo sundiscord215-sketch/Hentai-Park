@@ -36,12 +36,18 @@ class ActressStars extends ChangeNotifier {
     required String keyword,
     required String title,
     required String cover,
+    String subtitle = '',
   }) {
     final index = _items.indexWhere((e) => e['keyword'] == keyword);
     if (index >= 0) {
       _items.removeAt(index);
     } else {
-      _items.insert(0, {'keyword': keyword, 'title': title, 'cover': cover});
+      _items.insert(0, {
+        'keyword': keyword,
+        'title': title,
+        'subtitle': subtitle,
+        'cover': cover,
+      });
     }
     _store.save(_items);
     notifyListeners();

@@ -134,7 +134,9 @@ class _HomePageState extends State<HomePage> {
     return ListenableBuilder(
       listenable: _domainOrder,
       builder: (context, _) => Scaffold(
-        appBar: _header(context, selected),
+        appBar: selected == const DiscoveryDestination.all()
+            ? null
+            : _header(context, selected),
         body: Column(
           children: [
             if (selected != const DiscoveryDestination.all())

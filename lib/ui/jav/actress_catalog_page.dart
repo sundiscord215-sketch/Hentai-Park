@@ -19,10 +19,11 @@ class ActressCatalogPage extends StatefulWidget {
 }
 
 class _Entry {
-  _Entry(this.keyword, this.title, this.cover);
+  _Entry(this.keyword, this.title, this.cover, [this.subtitle = '']);
   final String keyword;
   final String title;
   final String cover;
+  final String subtitle;
 }
 
 class _ActressCatalogPageState extends State<ActressCatalogPage> {
@@ -83,7 +84,7 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
           final raw = (item.json['keyword'] as String?)?.trim();
           final keyword = (raw == null || raw.isEmpty) ? item.title : raw;
           if (seen.add(keyword)) {
-            _items.add(_Entry(keyword, item.title, item.cover));
+            _items.add(_Entry(keyword, item.title, item.cover, item.subtitle));
           }
         }
         _more = result.hasNext && result.items.isNotEmpty;
@@ -113,13 +114,19 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
     if (_starredOnly) {
       list = [
         for (final s in stars.items)
-          _Entry(s['keyword'] ?? '', s['title'] ?? '', s['cover'] ?? ''),
+          _Entry(
+            s['keyword'] ?? '',
+            s['title'] ?? '',
+            s['cover'] ?? '',
+            s['subtitle'] ?? '',
+          ),
       ];
     }
     if (q.isNotEmpty) {
       list = list.where(
         (e) =>
             e.title.toLowerCase().contains(q) ||
+            e.subtitle.toLowerCase().contains(q) ||
             e.keyword.toLowerCase().contains(q),
       );
     }
@@ -165,6 +172,7 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
                       keyword: e.keyword,
                       title: e.title,
                       cover: e.cover,
+                      subtitle: e.subtitle,
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
@@ -186,6 +194,14 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
+            if (e.subtitle.isNotEmpty)
+              Text(
+                e.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white54, fontSize: 11),
+              ),
           ],
         ),
       ),
@@ -293,7 +309,7 @@ class _ActressCatalogPageState extends State<ActressCatalogPage> {
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 3,
-                          childAspectRatio: .72,
+                          childAspectRatio: .66,
                           crossAxisSpacing: 4,
                           mainAxisSpacing: 4,
                         ),
