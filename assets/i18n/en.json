@@ -234,7 +234,7 @@
   "只删除标记为已读的漫画章节，本地导入不受影响": "Deletes only comic chapters marked as read. Imported files aren't affected.",
   "只检查多章节作品": "Only check multi-chapter works",
   "同人": "Doujin",
-  "同人志": "Doujinshi",
+  "同人志": "Doujin",
   "同系列": "Same series",
   "启用专用自动维护账号？": "Enable an automatically managed dedicated account?",
   "启用后将自动向哔咔注册一个专用账号。账号和密码只保存在本机，登录过期后自动重新登录；失败重试会复用同一账号。已有手动账号不会被替换。": "Enabling this will automatically register a dedicated PicACG account. The username and password are stored only on this device, and the app signs in again when the session expires. Retries reuse the same account. An existing manually configured account will not be replaced.",
@@ -377,7 +377,7 @@
   "播放": "Play",
   "播放速度": "Playback speed",
   "操作失败：{value0}": "Something went wrong: {value0}",
-  "收藏": "Favorites",
+  "收藏": "Starred",
   "收藏 {value0}": "Favorites {value0}",
   "收藏，{value0} 个新章节": "{value0} new chapters in favorites",
   "收藏、分类、阅读进度、历史": "Favorites, categories, reading progress, history",
@@ -585,7 +585,7 @@
   "英语": "English",
   "裁剪白边": "Crop white borders",
   "西班牙语": "Spanish",
-  "视频": "Video",
+  "视频": "Videos",
   "视频加载失败：{error}": "Couldn't load video: {error}",
   "角色": "Character",
   "解锁": "Unlock",
@@ -2086,5 +2086,9 @@
   "保存失败": "Could not save",
   "继续上划进入下一章": "Swipe up to open the next chapter",
   "快到了，继续上划": "Almost there, keep swiping up",
-  "没有内容": "Nothing here"
+  "没有内容": "Nothing here",
+  "搜索名字（日文 / 中文 / English）": "Search name (JP / CN / English)",
+  "用此名字聚合搜索": "Aggregate search this name",
+  "选择分类": "Pick a category",
+  "聚合搜索": "Aggregate search"
 }

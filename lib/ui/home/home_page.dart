@@ -9,6 +9,7 @@ import '../../engine/source_manager.dart';
 import '../../library/library.dart';
 import '../discovery_navigation.dart';
 import '../history/history_page.dart';
+import '../hub/hub_home.dart';
 import '../jav/actress_catalog_page.dart';
 import '../history/recent_history.dart';
 import '../kit/kit.dart';
@@ -136,13 +137,14 @@ class _HomePageState extends State<HomePage> {
         appBar: _header(context, selected),
         body: Column(
           children: [
-            DimensionFilter(
-              dimension: AppSettings.instance.homeDimension,
-              media: AppSettings.instance.homeMedia,
-              onDimension: (value) =>
-                  AppSettings.instance.homeDimension = value,
-              onMedia: (value) => AppSettings.instance.homeMedia = value,
-            ),
+            if (selected != const DiscoveryDestination.all())
+              DimensionFilter(
+                dimension: AppSettings.instance.homeDimension,
+                media: AppSettings.instance.homeMedia,
+                onDimension: (value) =>
+                    AppSettings.instance.homeDimension = value,
+                onMedia: (value) => AppSettings.instance.homeMedia = value,
+              ),
             Expanded(
               child: IndexedStack(
                 index: _destinations.keys.toList().indexOf(selected.key),
@@ -155,7 +157,7 @@ class _HomePageState extends State<HomePage> {
                         child: ExcludeFocus(
                           excluding: destination != selected,
                           child: destination == const DiscoveryDestination.all()
-                              ? _content(context, destination)
+                              ? const HubHome()
                               : Column(
                                   children: [
                                     DiscoveryDomainBar(
