@@ -6,6 +6,7 @@
  * the frame host list may need extending if a player stays blank. */
 (function () {
   const ORIGIN = 'https://animeruka.com';
+  const SERVERS = ['หลัก', 'สำรอง 1', 'สำรอง 2'];
   const SLUG = /^[^/?#\s]{1,300}$/;
   const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
   const missing = () => Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
@@ -21,7 +22,7 @@
   const FEEDS = { latest: '', movies: 'movies', anime: 'anime' };
 
   Park.register({
-    key: 'animeruka', name: 'AnimeRuka', version: '0.0.4', minAppVersion: '0.13.6',
+    key: 'animeruka', name: 'AnimeRuka', version: '0.0.5', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#EF4444', language: 'th',
     description: 'อนิเมะซับไทย/พากย์ไทย (animeruka.com)',
     homepage: ORIGIN,
@@ -101,7 +102,9 @@
           if (s.length !== 2 || s[0] !== 'ep' || seen.has(s[1])) continue;
           seen.add(s[1]);
           const name = text(a.closest('li')?.querySelector('.episodiotitle a')) || text(a);
-          chapters.push({ id: s[1], title: (seasons.length > 1 && label ? label + ' · ' : '') + (name || s[1]) });
+          const base = (seasons.length > 1 && label ? label + ' · ' : '') + (name || s[1]);
+          // One row per server (the main one often stalls on a bot check, so the others are offered too).
+          SERVERS.forEach((sv, i) => chapters.push({ id: i === 0 ? s[1] : `${s[1]}~${i + 1}`, title: `${base} · ${sv}` }));
         }
       });
       const tags = [];
@@ -124,6 +127,9 @@
 
     async webVideo(value, episodeId) {
       let ep = episodeId && episodeId !== '_' ? String(episodeId) : '';
+      let only = 0;
+      const m = /^(.+)~([1-3])$/.exec(ep);
+      if (m) { ep = m[1]; only = Number(m[2]); }
       if (!ep) {
         const d = await this.detail(value);
         ep = d.chapters?.[0]?.id || '';
@@ -140,7 +146,7 @@
         const html = await this.http.text(page, { timeout: 20000, headers: { Referer: ORIGIN + '/' } });
         const post = /data-post=['"](\d+)['"]/.exec(html)?.[1];
         if (!post) return fallback;
-        for (const nume of [1, 2, 3]) {
+        for (const nume of only ? [only] : [1, 2, 3]) {
           try {
             const r = await this.http.json(`${ORIGIN}/wp-json/dooplayer/v2/${post}/tv/${nume}`, { timeout: 15000, headers: { Referer: page } });
             const u = new URL(String(r?.embed_url || ''));
