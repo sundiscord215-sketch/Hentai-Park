@@ -11,7 +11,7 @@ Park.register({
   },
   key: 'missav',
   name: 'MissAV',
-  version: '0.0.9', minAppVersion: '0.13.6',
+  version: '0.0.15', minAppVersion: '0.13.6',
   type: 'video',
   category: 'jav',
   color: '#EF4444',
