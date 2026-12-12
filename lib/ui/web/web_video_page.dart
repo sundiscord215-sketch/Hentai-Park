@@ -85,6 +85,7 @@ class _WebVideoPageState extends State<WebVideoPage>
   bool _ready = false;
   bool _fullscreen = false;
   bool _found = false;
+  Timer? _poll;
   ModalRoute<dynamic>? _route;
   bool _visible = true;
   Future<void> _routeClosing = Future.value();
@@ -223,6 +224,7 @@ class _WebVideoPageState extends State<WebVideoPage>
       _androidProfile = null;
       _environment = null;
       _profileDirectory = null;
+      _poll?.cancel();
       setState(() {
         _policy = null;
         _error = null;
@@ -325,6 +327,7 @@ class _WebVideoPageState extends State<WebVideoPage>
           ),
         );
       }
+      if (policy.script != null) _startPoll(controller, session);
       Library.instance.recordVisit(widget.work.toItem());
       _syncLifecycle();
     } catch (error) {
@@ -336,6 +339,54 @@ class _WebVideoPageState extends State<WebVideoPage>
         );
       }
     }
+  }
+
+
+  /// Page-to-app messages can be unavailable, so ask the page directly whether the injected script finished.
+  void _startPoll(InAppWebViewController controller, InAppWebViewKeepAlive session) {
+    _poll?.cancel();
+    var ticks = 0;
+    var mediaTries = 0;
+    _poll = Timer.periodic(const Duration(milliseconds: 500), (timer) async {
+      ticks++;
+      if (!_active(controller, session)) {
+        timer.cancel();
+        return;
+      }
+      try {
+        if (!_found) {
+          final r = await controller.evaluateJavascript(
+            source: "document.querySelector('iframe.__pkf') ? 1 : 0",
+          );
+          if (!_active(controller, session)) return;
+          if ('$r' == '1') {
+            _log('hit', stage: 'open');
+            setState(() {
+              _found = true;
+              _progress = 1;
+            });
+          } else if (ticks >= 40) {
+            _log('missing', stage: 'open');
+            setState(() => _found = true);
+            timer.cancel();
+          }
+          return;
+        }
+        if (mediaTries++ >= 20) {
+          timer.cancel();
+          return;
+        }
+        final src = await controller.evaluateJavascript(
+          source:
+              "(function(){try{var f=document.querySelector('iframe.__pkf');var v=f.contentDocument.querySelector('video');return v?(v.currentSrc||v.src||''):''}catch(e){return ''}})()",
+        );
+        final uri = Uri.tryParse('${src ?? ''}');
+        if (uri != null && uri.host.isNotEmpty) {
+          _log('hit', stage: 'page', uri: uri);
+          timer.cancel();
+        }
+      } catch (_) {}
+    });
   }
 
   void _lockChanged() => _syncLifecycle();
@@ -565,6 +616,7 @@ class _WebVideoPageState extends State<WebVideoPage>
 
   @override
   void dispose() {
+    _poll?.cancel();
     _loadRequest?.cancel('web video page closed');
     Nav.routeObserver.unsubscribe(this);
     _generation++;
