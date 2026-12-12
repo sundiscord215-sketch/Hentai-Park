@@ -84,6 +84,7 @@ class _WebVideoPageState extends State<WebVideoPage>
   double _progress = 0;
   bool _ready = false;
   bool _fullscreen = false;
+  bool _found = false;
   ModalRoute<dynamic>? _route;
   bool _visible = true;
   Future<void> _routeClosing = Future.value();
@@ -226,6 +227,7 @@ class _WebVideoPageState extends State<WebVideoPage>
         _policy = null;
         _error = null;
         _ready = false;
+        _found = false;
         _progress = 0;
       });
       await _release(old, id, oldEnvironment, oldProfile);
@@ -727,13 +729,29 @@ class _WebVideoPageState extends State<WebVideoPage>
                   onConsoleMessage: (c, message) {
                     if (!_active(c, session)) return;
                     final m = message.message;
-                    if (m == '__pv:found') _log('ready', stage: 'open');
+                    if (m == '__pv:found') {
+                      _log('ready', stage: 'open');
+                      if (mounted && !_found) {
+                        setState(() {
+                          _found = true;
+                          _progress = 1;
+                        });
+                      }
+                    }
                     if (m == '__pv:picked') _log('hit', stage: 'open');
-                    if (m == '__pv:missing') _log('missing', stage: 'open');
+                    if (m == '__pv:missing') {
+                      _log('missing', stage: 'open');
+                      if (mounted && !_found) setState(() => _found = true);
+                    }
                   },
                   onLoadResource: (c, resource) {
                     if (!_active(c, session)) return;
                     final uri = Uri.tryParse(resource.url?.toString() ?? '');
+                    if (uri != null &&
+                        RegExp(r'\.(mp4|m3u8)$', caseSensitive: false)
+                            .hasMatch(uri.path)) {
+                      _log('hit', stage: 'page', uri: uri);
+                    }
                     if (uri != null &&
                         uri.host.isNotEmpty &&
                         _loggedHosts.add(uri.host)) {
@@ -758,7 +776,7 @@ class _WebVideoPageState extends State<WebVideoPage>
                     }
                   },
                   onProgressChanged: (c, progress) {
-                    if (_active(c, session)) {
+                    if (_active(c, session) && !_found) {
                       setState(() => _progress = progress / 100);
                     }
                   },
@@ -803,6 +821,13 @@ class _WebVideoPageState extends State<WebVideoPage>
                   onExitFullscreen: (c) {
                     if (_active(c, session)) _setFullscreen(false);
                   },
+                ),
+              if (policy != null && policy.script != null && !_found && _error == null)
+                const Positioned.fill(
+                  child: ColoredBox(
+                    color: Colors.black,
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
                 ),
               if (_error != null)
                 Positioned.fill(

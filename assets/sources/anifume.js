@@ -7,27 +7,68 @@
 (function () {
   const ORIGIN = 'https://anifume.com';
   const ID = /^\d{1,9}$/;
-  // Injected into the episode page: keep only the player iframe, full screen (no scrolling, no menus).
+  // Injected into the episode page: keep only the player iframe, full screen, plus a small control bar
+  // (back/forward 10s, play/pause, previous/next episode, fullscreen). The player is same-origin.
   const PLAYER_SCRIPT = `(function(){
-    var tries = 0;
+    var tries = 0, bar = null, hideTimer = null;
+    var num = function(t){ var m = /ตอนที่\\s*(\\d+)/.exec(t || ''); return m ? parseInt(m[1], 10) : null; };
+    var cur = num(document.title);
+    var eps = {};
+    [].forEach.call(document.querySelectorAll('a[href]'), function(a){
+      var n = num(a.textContent); if (n !== null && !eps[n]) eps[n] = a.href;
+    });
+    function video(f){ try { return f.contentDocument.querySelector('video'); } catch (e) { return null; } }
+    function show(){
+      if (!bar) return;
+      bar.style.opacity = '1'; bar.style.pointerEvents = 'auto';
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(function(){ bar.style.opacity = '0'; bar.style.pointerEvents = 'none'; }, 3500);
+    }
+    function btn(label, fn){
+      var b = document.createElement('button');
+      b.textContent = label;
+      b.style.cssText = 'background:rgba(28,28,30,.85);color:#fff;border:1px solid #48484A;border-radius:8px;padding:8px 10px;font-size:13px;margin:0 3px;';
+      b.addEventListener('click', function(e){ e.stopPropagation(); fn(); show(); });
+      return b;
+    }
+    function build(f){
+      bar = document.createElement('div');
+      bar.className = '__pkbar';
+      bar.style.cssText = 'position:fixed;left:0;right:0;top:6px;text-align:center;z-index:2147483647;transition:opacity .25s;opacity:0;pointer-events:none;';
+      bar.appendChild(btn('⏪ 10', function(){ var v = video(f); if (v) v.currentTime = Math.max(0, v.currentTime - 10); }));
+      bar.appendChild(btn('⏯', function(){ var v = video(f); if (v) { if (v.paused) v.play(); else v.pause(); } }));
+      bar.appendChild(btn('10 ⏩', function(){ var v = video(f); if (v) v.currentTime = v.currentTime + 10; }));
+      if (cur !== null && eps[cur - 1]) bar.appendChild(btn('ก่อนหน้า', function(){ location.href = eps[cur - 1]; }));
+      if (cur !== null && eps[cur + 1]) bar.appendChild(btn('ตอนถัดไป', function(){ location.href = eps[cur + 1]; }));
+      bar.appendChild(btn('⛶', function(){
+        var d = document.documentElement;
+        if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+        else { (d.requestFullscreen || d.webkitRequestFullscreen).call(d); }
+      }));
+      document.body.appendChild(bar);
+      try { f.contentDocument.addEventListener('touchstart', show, true); f.contentDocument.addEventListener('click', show, true); } catch (e) {}
+      show();
+    }
     function fit() {
       var f = null, list = document.querySelectorAll('iframe');
       for (var i = 0; i < list.length; i++) {
         if ((list[i].src || '').indexOf('/player/') >= 0) { f = list[i]; break; }
       }
-      if (!f) { if (++tries < 150) setTimeout(fit, 300); return; }
+      if (!f) { if (++tries < 150) setTimeout(fit, 300); else console.log('__pv:missing'); return; }
       var st = document.createElement('style');
       st.textContent = 'html,body{margin:0!important;padding:0!important;background:#000!important;overflow:hidden!important}' +
-        'body *:not(.__pk):not(.__pk *){visibility:hidden!important}' +
-        'body>*:not(.__pk){display:none!important}' +
+        'body *:not(.__pk):not(.__pk *):not(.__pkbar):not(.__pkbar *){visibility:hidden!important}' +
+        'body>*:not(.__pk):not(.__pkbar){display:none!important}' +
         '.__pk{display:block!important;visibility:visible!important;position:static!important;margin:0!important;padding:0!important;width:auto!important;height:auto!important;max-width:none!important;float:none!important;transform:none!important;overflow:visible!important}' +
-        'iframe.__pkf{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;border:0!important;z-index:2147483647!important;visibility:visible!important;display:block!important;background:#000!important}';
+        'iframe.__pkf{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;border:0!important;z-index:2147483646!important;visibility:visible!important;display:block!important;background:#000!important}';
       document.head.appendChild(st);
       var n = f.parentElement;
       while (n && n !== document.body) { n.classList.add('__pk'); n = n.parentElement; }
       f.classList.add('__pk'); f.classList.add('__pkf');
+      f.setAttribute('allowfullscreen', 'true');
       var sib = f.parentElement ? f.parentElement.children : [];
       for (var j = 0; j < sib.length; j++) { if (sib[j] !== f) sib[j].style.setProperty('display', 'none', 'important'); }
+      build(f);
       console.log('__pv:found');
     }
     fit();
@@ -46,7 +87,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.5', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.6', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,
