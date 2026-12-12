@@ -10,6 +10,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/app_lock.dart';
+import '../../core/app_log.dart';
 import '../../core/app_visibility.dart';
 import '../../core/localization.dart';
 import '../../core/models.dart';
@@ -61,6 +62,19 @@ class _WebVideoPageState extends State<WebVideoPage>
   ''';
   WebPlaybackPolicy? _policy;
   InAppWebViewController? _controller;
+  final Set<String> _loggedHosts = {};
+
+  void _log(String outcome, {String stage = 'page', Uri? uri, int? status}) {
+    final host = uri?.host ?? '';
+    AppLog.debug({
+      'event': 'web_video',
+      'level': 'debug',
+      'stage': stage,
+      'outcome': outcome,
+      if (host.isNotEmpty) 'host': host,
+      if (status != null) 'status': status,
+    });
+  }
   InAppWebViewKeepAlive? _keepAlive;
   String? _androidProfile;
   WebViewEnvironment? _environment;
@@ -685,12 +699,30 @@ class _WebVideoPageState extends State<WebVideoPage>
                         (action.isForMainFrame
                             ? policy.allowsMainFrame(uri)
                             : policy.allowsFrame(uri));
+                    if (!allowed) _log('blocked', stage: 'navigation', uri: uri);
                     return allowed
                         ? NavigationActionPolicy.ALLOW
                         : NavigationActionPolicy.CANCEL;
                   },
+                  onConsoleMessage: (c, message) {
+                    if (!_active(c, session)) return;
+                    final m = message.message;
+                    if (m == '__pv:found') _log('ready', stage: 'open');
+                    if (m == '__pv:picked') _log('hit', stage: 'open');
+                    if (m == '__pv:missing') _log('missing', stage: 'open');
+                  },
+                  onLoadResource: (c, resource) {
+                    if (!_active(c, session)) return;
+                    final uri = Uri.tryParse(resource.url?.toString() ?? '');
+                    if (uri != null &&
+                        uri.host.isNotEmpty &&
+                        _loggedHosts.add(uri.host)) {
+                      _log('waiting', uri: uri);
+                    }
+                  },
                   onLoadStart: (c, url) async {
                     if (!_active(c, session)) return;
+                    _log('started', uri: Uri.tryParse(url?.toString() ?? ''));
                     _resetAccess();
                     final uri = Uri.tryParse(url?.toString() ?? '');
                     if (!_ready ||
@@ -712,6 +744,7 @@ class _WebVideoPageState extends State<WebVideoPage>
                   },
                   onLoadStop: (c, url) {
                     if (_active(c, session)) {
+                      _log('complete', uri: Uri.tryParse(url?.toString() ?? ''));
                       _syncLifecycle();
                       _checkAccess(c, session);
                     }
@@ -725,6 +758,13 @@ class _WebVideoPageState extends State<WebVideoPage>
                     if (_active(c, session) && request.isForMainFrame == true) {
                       // CF 的挑战页使用 403/503，等待文档检查后再决定是否显示错误。
                       _httpError = response.statusCode;
+                      _log(
+                        'failure',
+                        uri: request.url == null
+                            ? null
+                            : Uri.tryParse(request.url.toString()),
+                        status: response.statusCode,
+                      );
                     }
                   },
                   onRenderProcessGone: (c, detail) {

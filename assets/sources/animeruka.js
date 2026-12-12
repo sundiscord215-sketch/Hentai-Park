@@ -39,21 +39,21 @@
   }
   var timer = setInterval(function () {
     tries++;
-    if (tries > 100) { clearInterval(timer); return; }
+    if (tries > 100) { console.log('__pv:missing'); clearInterval(timer); return; }
     if (!document.querySelector('#playeroptionsul') && !frame()) return;
     if (!css.parentNode) document.documentElement.appendChild(css);
     var f = frame();
     if (N > 1 && !picked) {
       var opts = document.querySelectorAll('#playeroptionsul li[data-nume]');
-      if (opts.length >= N && f) { firstSrc = f.src; opts[N - 1].click(); picked = true; }
+      if (opts.length >= N && f) { firstSrc = f.src; opts[N - 1].click(); picked = true; console.log('__pv:picked'); }
       return;
     }
-    if (f && (!picked || f.src !== firstSrc)) { layout(f); clearInterval(timer); }
+    if (f && (!picked || f.src !== firstSrc)) { layout(f); console.log('__pv:found'); clearInterval(timer); }
   }, 300);
 })();`;
   }
 
-  const SERVERS = ['หลัก', 'สำรอง 1', 'สำรอง 2'];
+  const SERVERS = ['หลัก', 'สำรอง 1', 'สำรอง 2', 'เต็มหน้า'];
   const SLUG = /^[^/?#\s]{1,300}$/;
   const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
   const missing = () => Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
@@ -69,7 +69,7 @@
   const FEEDS = { latest: '', movies: 'movies', anime: 'anime' };
 
   Park.register({
-    key: 'animeruka', name: 'AnimeRuka', version: '0.0.10', minAppVersion: '0.13.6',
+    key: 'animeruka', name: 'AnimeRuka', version: '0.0.11', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#EF4444', language: 'th',
     description: 'อนิเมะซับไทย/พากย์ไทย (animeruka.com)',
     homepage: ORIGIN,
@@ -183,7 +183,7 @@
     async webVideo(value, episodeId) {
       let ep = episodeId && episodeId !== '_' ? String(episodeId) : '';
       let only = 0;
-      const m = /^(.+)~([1-3])$/.exec(ep);
+      const m = /^(.+)~([1-4])$/.exec(ep);
       if (m) { ep = m[1]; only = Number(m[2]); }
       if (!ep) {
         const d = await this.detail(value);
@@ -196,7 +196,7 @@
         navigationDomains: ['animeruka.com'],
         frameDomains: ['animemami.xyz', 'abyssplayer.com', 'abyss.to', 'ok.ru', 'player24k.com'],
         thirdPartyCookies: true,
-        script: playerScript(only || 1),
+        script: only === 4 ? undefined : playerScript(only || 1),
       };
     },
   });
