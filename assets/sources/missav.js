@@ -11,7 +11,7 @@ Park.register({
   },
   key: 'missav',
   name: 'MissAV',
-  version: '0.0.14', minAppVersion: '0.13.6',
+  version: '0.0.9', minAppVersion: '0.13.6',
   type: 'video',
   category: 'jav',
   color: '#EF4444',
@@ -33,6 +33,7 @@ Park.register({
   defaultFeed: 'today-hot',
   feeds: [{key: 'new', label: '最近更新'}, {key: 'release', label: '最新上市'},
     {key: 'today-hot', label: '今日热门'}, {key: 'weekly-hot', label: '本周热门'},
+    {key: 'actresses', label: 'นักแสดง'},
     {key: 'categories', label: '分类', options: [{key: 'category', label: '分类', default: '', dynamic: true, values: []}]}],
   searchHint: '搜索番号、作品名或演员',
   searchFilters: [{key: 'sort', label: '排序', default: 'released_at', values: [
@@ -225,6 +226,7 @@ Park.register({
 
   async feed(key, req) {
     if (key === 'categories') return this.categoryFeed(req);
+    if (key === 'actresses') return this.actressFeed(req);
     if (!this.feeds.some(feed => feed.key === key)) throw Park.error('CONFIG', '未知视频列表');
     return this.listing('/cn/' + key, req);
   },
@@ -337,6 +339,7 @@ Park.register({
   },
 
   async related(value, req = {}) {
+    if (String(value).startsWith('actress_')) return {items: [], page: 1, hasNext: false};
     const id = this.validId(value), page = Number(req.page || 1);
     if (!Number.isSafeInteger(page) || page < 1) throw Park.error('CONFIG', '站点返回了无效结果');
     if (page > 1) return {items: [], page, hasNext: false};
@@ -344,7 +347,54 @@ Park.register({
     return {items: await this.relatedItems(doc, id), page, hasNext: false};
   },
 
+  // Actress catalog: each card is a pseudo-work whose detail shows her photo and videos.
+  actressId(path) {
+    return 'actress_' + [...encodeURIComponent(path)].map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  },
+  actressPath(id) {
+    const hex = String(id).slice(8);
+    if (!/^(?:[0-9a-f]{2}){1,600}$/.test(hex)) throw Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
+    const path = decodeURIComponent(hex.match(/../g).map(h => String.fromCharCode(parseInt(h, 16))).join(''));
+    if (!/^\/(?:dm\d*\/)?cn\/actresses\/[^?#\/]+$/.test(path)) throw Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
+    return path;
+  },
+  async actressFeed(req) {
+    const page = Math.max(1, Number(req.page) || 1);
+    const {doc} = await this.getPage('/cn/actresses', page > 1 ? {page: String(page)} : {});
+    const items = [], seen = new Set();
+    for (const a of doc.querySelectorAll('a[href*="/actresses/"]')) {
+      const img = a.querySelector('img');
+      let u;
+      try { u = new URL(a.getAttribute('href'), this.BASE); } catch (_) { continue; }
+      if (!img || u.origin !== this.BASE || !/^\/(?:dm\d*\/)?cn\/actresses\/[^?#\/]+$/.test(u.pathname)) continue;
+      const path = u.pathname, id = this.actressId(path);
+      const cover = img.getAttribute('data-src') || img.getAttribute('src') || '';
+      const name = (img.getAttribute('alt') || '').trim() || decodeURIComponent(path.split('/').pop());
+      (this._actressPhotos ||= new Map()).set(id, cover);
+      if (!/^https:\/\//.test(cover) || seen.has(id)) continue;
+      seen.add(id);
+      items.push({id, title: name, cover, coverAspect: 1});
+    }
+    let totalPages = page;
+    for (const a of doc.querySelectorAll('a[href*="page="]')) {
+      const m = /[?&]page=(\d+)/.exec(a.getAttribute('href'));
+      if (m) totalPages = Math.max(totalPages, Number(m[1]));
+    }
+    return {items, page, totalPages, hasNext: page < totalPages};
+  },
+  async actressDetail(id) {
+    const path = this.actressPath(id);
+    const first = await this.listing(path, {page: 1});
+    const name = decodeURIComponent(path.split('/').pop());
+    const photo = this._actressPhotos && this._actressPhotos.get(id) || '';
+    return {id, title: name, cover: photo || (first.items[0] ? first.items[0].cover : ''), coverAspect: 1,
+      description: 'ผลงานของ ' + name,
+      tags: [{namespace: 'actress', label: 'นักแสดง', tags: [{name: 'ดูผลงานทั้งหมดของ ' + name, keyword: '', filters: {category: path}}]}],
+      related: first.items, authors: [name], url: this.BASE + path};
+  },
+
   async detail(id) {
+    if (String(id).startsWith('actress_')) return this.actressDetail(id);
     id = this.validId(id);
     const {html, doc} = await this.getPage('/cn/' + id);
     const meta = key => { const el = doc.querySelector(`meta[property="${key}"]`); return el ? el.getAttribute('content') || '' : ''; };
