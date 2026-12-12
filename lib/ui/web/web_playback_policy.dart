@@ -10,6 +10,7 @@ class WebPlaybackPolicy {
     this.referer,
     this.embedFrame = false,
     this.script,
+    this.thirdPartyCookies = false,
   }) : navigationDomains = {registrableDomain(url.host), ...navigationDomains},
        frameDomains = {...frameDomains} {
     if (!safeUri(url) ||
@@ -30,6 +31,7 @@ class WebPlaybackPolicy {
             .cast<String>(),
         referer: _safeReferer(json['referer']),
         embedFrame: json['embedFrame'] == true && _safeReferer(json['referer']) != null,
+        thirdPartyCookies: json['thirdPartyCookies'] == true,
         script: json['script'] is String && (json['script'] as String).length <= 20000
             ? json['script'] as String
             : null,
@@ -48,6 +50,9 @@ class WebPlaybackPolicy {
 
   /// Bundled-plugin script run in the page once it has loaded (e.g. to isolate the player).
   final String? script;
+
+  /// Let embedded players (other sites inside the page) keep their cookies.
+  final bool thirdPartyCookies;
   final Uri url;
   final Set<String> navigationDomains;
   final Set<String> frameDomains;

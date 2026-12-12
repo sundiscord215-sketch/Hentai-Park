@@ -650,7 +650,7 @@ class _WebVideoPageState extends State<WebVideoPage>
                   initialSettings: InAppWebViewSettings(
                     userAgent: HttpService.instance.userAgent,
                     incognito: !Platform.isAndroid,
-                    thirdPartyCookiesEnabled: false,
+                    thirdPartyCookiesEnabled: policy.thirdPartyCookies,
                     javaScriptBridgeEnabled: false,
                     useShouldOverrideUrlLoading: true,
                     regexToCancelSubFramesLoading: policy.blockedFramePattern,
