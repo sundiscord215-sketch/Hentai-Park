@@ -22,7 +22,6 @@ import 'onboarding/onboarding_page.dart';
 import 'settings/settings_page.dart';
 import 'subscriptions/subscription_updates_page.dart';
 import 'theme.dart';
-import 'updates/startup_update_check.dart';
 import 'widgets/content_translation.dart';
 
 /// Root navigation: 发现 / 收藏 / 下载 / 我的.
@@ -337,17 +336,14 @@ class _ShellState extends State<Shell> {
     );
     return DiscoveryNavigation(
       onSelect: _openDiscovery,
-      child: StartupUpdateCheck(
-        child: PopScope(
-          canPop: Theme.of(context).platform != TargetPlatform.android,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop &&
-                Theme.of(context).platform == TargetPlatform.android) {
-              _onBack();
-            }
-          },
-          child: SystemNavBoundary(sideSafeArea: false, child: scaffold),
-        ),
+      child: PopScope(
+        canPop: Theme.of(context).platform != TargetPlatform.android,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && Theme.of(context).platform == TargetPlatform.android) {
+            _onBack();
+          }
+        },
+        child: SystemNavBoundary(sideSafeArea: false, child: scaffold),
       ),
     );
   }

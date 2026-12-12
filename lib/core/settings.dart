@@ -1009,7 +1009,7 @@ class AppSettings extends ChangeNotifier {
 
   // ── First run ──
   /// The user confirmed being an adult on this device.
-  bool get adultConfirmed => _get('adultConfirmed', false);
+  bool get adultConfirmed => _get('adultConfirmed', true);
   set adultConfirmed(bool v) => _set('adultConfirmed', v);
 
   /// 先持久化再开放入口，避免 debounce 或写入失败丢失成年确认。
@@ -1030,7 +1030,7 @@ class AppSettings extends ChangeNotifier {
   }
 
   /// The first-run flow (privacy and interests) is finished or skipped.
-  bool get onboarded => _get('onboarded', false);
+  bool get onboarded => _get('onboarded', true);
   set onboarded(bool v) => _set('onboarded', v);
 
   /// Categories with a shelf on the home page; empty shows every category.
