@@ -375,6 +375,11 @@ class _WebVideoPageState extends State<WebVideoPage>
 
 
   /// Page-to-app messages can be unavailable, so ask the page directly whether the injected script finished.
+  int _code(Map st) =>
+      ((st['ex'] as num? ?? 0).toInt() * 100) +
+      ((st['rs'] as num? ?? 0).toInt().clamp(0, 9) * 10) +
+      (st['ns'] as num? ?? 0).toInt().clamp(0, 9);
+
   void _startPoll(InAppWebViewController controller, InAppWebViewKeepAlive session) {
     _poll?.cancel();
     var ticks = 0;
@@ -432,12 +437,12 @@ class _WebVideoPageState extends State<WebVideoPage>
           if (_stalled) setState(() => _stalled = false);
         } else if (mediaTries == 16 && !_kicked) {
           _kicked = true;
-          _log('waiting', stage: 'page');
+          _log('waiting', stage: 'page', status: _code(st));
           await controller.evaluateJavascript(
             source: 'window.__pkPlay && window.__pkPlay()',
           );
         } else if (mediaTries >= 32 && !_stalled) {
-          _log('failure', stage: 'page');
+          _log('failure', stage: 'page', status: _code(st));
           setState(() => _stalled = true);
         }
       } catch (_) {}
@@ -918,6 +923,7 @@ class _WebVideoPageState extends State<WebVideoPage>
                     useOnDownloadStart: true,
                     disableDefaultErrorPage: true,
                     allowsInlineMediaPlayback: true,
+                    mediaPlaybackRequiresUserGesture: policy.script == null,
                   ),
                   onWebViewCreated: (c) => _created(c, policy, session),
                   onCreateWindow: (_, action) async => false,
