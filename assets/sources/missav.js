@@ -11,7 +11,7 @@ Park.register({
   },
   key: 'missav',
   name: 'MissAV',
-  version: '0.0.17', minAppVersion: '0.13.6',
+  version: '0.0.18', minAppVersion: '0.13.6',
   type: 'video',
   category: 'jav',
   color: '#EF4444',
@@ -39,6 +39,8 @@ Park.register({
   searchFilters: [{key: 'sort', label: '排序', default: 'released_at', values: [
     {value: 'released_at', label: '发行日期'}, {value: 'published_at', label: '最近更新'},
     {value: 'saved', label: '收藏最多'},
+  ]}, {key: 'solo', label: '单体', default: '', values: [
+    {value: '', label: '全部'}, {value: 'individual', label: '单体作品'},
   ]}],
   // __CATALOG_START__：由 tools/build_catalog_sources.mjs 生成。
   async categoryDirectory() {
@@ -240,8 +242,9 @@ Park.register({
     const keyword = String(req.keyword || '').trim();
     if (!keyword) return {items: [], page: 1, totalPages: 1, hasNext: false};
     const sort = ['released_at', 'published_at', 'saved'].includes(filters.sort) ? filters.sort : 'released_at';
+    const solo = filters.solo === 'individual' ? {filters: 'individual'} : {};
     return this.listing('/cn/search/' + encodeURIComponent(keyword), req,
-      sort === 'released_at' ? {} : {sort});
+      sort === 'released_at' ? solo : {sort, ...solo});
   },
 
   unpackLiteral(value) {

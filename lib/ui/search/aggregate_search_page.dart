@@ -252,7 +252,7 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
     final manifests = {for (final s in sources) s.key: s.manifest!};
     setState(() => _submittedSources = sources);
     _results.start(manifests.keys, (source, token) {
-      final filters = manifests[source]!.defaultFilters();
+      final filters = _filtersFor(manifests[source]!);
       if (multi != null && multi.all.length > 1) {
         final search = _multiSearches[source] = MultiKeywordSearch(
           source,
@@ -270,6 +270,14 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
         cancelToken: token,
       );
     });
+  }
+
+  Map<String, Object?> _filtersFor(SourceManifest m) {
+    final filters = m.defaultFilters();
+    if (_solo && m.searchFilters.any((f) => f.key == 'solo')) {
+      filters['solo'] = 'individual';
+    }
+    return filters;
   }
 
   Future<void> _submitMulti() async {
@@ -440,7 +448,10 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
                           FilterChip(
                             label: const Text('Solo'),
                             selected: _solo,
-                            onSelected: (v) => setState(() => _solo = v),
+                            onSelected: (v) {
+                              setState(() => _solo = v);
+                              if (_submitted.isNotEmpty) _submit(_submitted);
+                            },
                           ),
                           ResultVisibility(
                             supportsPreviews: _targets.any(
@@ -588,7 +599,7 @@ class _AggregateSearchPageState extends State<AggregateSearchPage> {
                                           keyword: _submitted,
                                           page: page,
                                           cursor: cursor,
-                                          filters: s.manifest!.defaultFilters(),
+                                          filters: _filtersFor(s.manifest!),
                                         ),
                                 ),
                           ],
