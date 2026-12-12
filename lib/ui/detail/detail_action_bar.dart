@@ -124,7 +124,9 @@ class DetailActionBar extends StatelessWidget {
                   icon: dl == null
                       ? Icons.download_outlined
                       : (dl.status == DownloadStatus.done
-                            ? Icons.download_done_rounded
+                            ? (_allEpisodesDownloaded(dl)
+                                  ? Icons.download_done_rounded
+                                  : Icons.download_for_offline_outlined)
                             : Icons.downloading_rounded),
                   tooltip: dl == null ? tr('下载') : tr('移除下载项'),
                   active: dl != null,
@@ -144,6 +146,13 @@ class DetailActionBar extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// A video task only holds the episodes saved so far, so compare with the work's full list.
+  bool _allEpisodesDownloaded(DownloadTask dl) {
+    final all = detail?.chapters;
+    if (!dl.isVideo || all == null || all.isEmpty) return true;
+    return all.every((c) => dl.completed.contains(c.id));
   }
 
   String _primaryLabel() {

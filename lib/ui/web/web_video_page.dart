@@ -7,7 +7,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:path/path.dart' as pth;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
@@ -19,6 +18,7 @@ import '../../core/models.dart';
 import '../../core/settings.dart';
 import '../../core/storage.dart';
 import '../../library/downloads.dart';
+import '../../library/web_video_batch.dart';
 import '../../engine/age_confirmation.dart';
 import '../../engine/browser_interaction.dart';
 import '../../engine/desktop_shutdown.dart';
@@ -726,82 +726,157 @@ class _WebVideoPageState extends State<WebVideoPage>
     if (c == null || policy == null || _downloading) return;
     final chapters = _chapters;
     final index = _episodeIndex;
-    final episode = index >= 0 && index < chapters.length
+    final current = index >= 0 && index < chapters.length
         ? chapters[index]
         : Chapter(_episode ?? widget.episodeId ?? '_', widget.work.title);
-    setState(() {
-      _downloading = true;
-      _dlProgress = null;
-    });
-    File? part;
-    var began = false;
-    var lastTick = DateTime.now();
-    final item = widget.work.toItem();
+    final list = chapters.isEmpty ? [current] : chapters;
+    Uri? known;
     try {
       final raw = await c.evaluateJavascript(
         source: 'window.__pkSrc ? window.__pkSrc() : ""',
       );
       final uri = Uri.tryParse('${raw ?? ''}');
-      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-        if (mounted) context.toast('ยังไม่พบไฟล์วิดีโอ ลองเล่นก่อนแล้วกดอีกครั้ง');
-        return;
+      if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty) {
+        known = uri;
       }
-      if (mounted) context.toast('กำลังดาวน์โหลด…');
-      final manager = DownloadManager.instance;
-      if (!manager.beginWebVideo(item, episode)) {
-        if (mounted) context.toast('ดาวน์โหลดไม่สำเร็จ');
-        return;
-      }
-      began = true;
-      final dir = manager.webVideoDirectory(item, episode);
-      await dir.create(recursive: true);
-      final target = File(pth.join(dir.path, 'video_web.mp4'));
-      part = File('${target.path}.part');
-      await Dio().download(
-        uri.toString(),
-        part.path,
-        onReceiveProgress: (done, total) {
-          if (total > 0) {
-            final now = DateTime.now();
-            if (now.difference(lastTick).inMilliseconds > 400) {
-              lastTick = now;
-              DownloadManager.instance.progressWebVideo(item, done / total);
-              if (mounted) setState(() => _dlProgress = done / total);
-            }
-          }
-        },
-        options: Options(
-          headers: {
-            'Referer': '${policy.url.scheme}://${policy.url.host}/',
-            'User-Agent': HttpService.instance.userAgent,
-          },
-          receiveTimeout: const Duration(minutes: 30),
-        ),
+    } catch (_) {}
+    if (!mounted) return;
+    final picked = await _pickEpisodes(list, current);
+    if (picked == null || picked.isEmpty || !mounted) return;
+    setState(() {
+      _downloading = true;
+      _dlProgress = null;
+    });
+    context.toast('เริ่มดาวน์โหลด ${picked.length} ตอน ดูความคืบหน้าได้ที่หน้าดาวน์โหลด');
+    final total = picked.length;
+    final saved = await WebVideoBatch.instance.run(
+      widget.work,
+      picked,
+      knownId: current.id,
+      knownUri: known,
+      knownReferer: '${policy.url.scheme}://${policy.url.host}/',
+      onProgress: (i, n, f) {
+        if (mounted) setState(() => _dlProgress = f);
+      },
+    );
+    if (mounted) {
+      setState(() {
+        _downloading = false;
+        _dlProgress = null;
+      });
+      context.toast(
+        saved == total
+            ? 'ดาวน์โหลดครบ $saved ตอนแล้ว'
+            : 'ดาวน์โหลดสำเร็จ $saved จาก $total ตอน',
       );
-      if (await part.length() == 0) throw const FileSystemException('empty');
-      if (await target.exists()) await target.delete();
-      await part.rename(target.path);
-      part = null;
-      final ok = manager.registerWebVideo(item, episode, target);
-      if (mounted) {
-        context.toast(
-          ok ? 'บันทึกในแอปแล้ว ดูได้ที่หน้าดาวน์โหลด' : 'ดาวน์โหลดไม่สำเร็จ',
-        );
-      }
-    } catch (_) {
-      if (began) DownloadManager.instance.failWebVideo(item, episode);
-      if (mounted) context.toast('ดาวน์โหลดไม่สำเร็จ');
-    } finally {
-      try {
-        await part?.delete();
-      } catch (_) {}
-      if (mounted) {
-        setState(() {
-          _downloading = false;
-          _dlProgress = null;
-        });
-      }
     }
+  }
+
+  /// A checklist of episodes; the one being watched is ticked, finished ones are marked.
+  Future<List<Chapter>?> _pickEpisodes(List<Chapter> list, Chapter current) {
+    final manager = DownloadManager.instance;
+    final uid = widget.work.toItem().uid;
+    final chosen = <String>{
+      if (!manager.isChapterDownloaded(uid, current.id)) current.id,
+    };
+    return showModalBottomSheet<List<Chapter>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final todo = [
+            for (final e in list)
+              if (!manager.isChapterDownloaded(uid, e.id)) e,
+          ];
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'เลือกตอนที่จะดาวน์โหลด',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => setSheet(() {
+                            if (chosen.length == todo.length) {
+                              chosen.clear();
+                            } else {
+                              chosen
+                                ..clear()
+                                ..addAll(todo.map((e) => e.id));
+                            }
+                          }),
+                          child: Text(
+                            chosen.length == todo.length && todo.isNotEmpty
+                                ? 'ไม่เลือกเลย'
+                                : 'เลือกทั้งหมด',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final e in list)
+                          CheckboxListTile(
+                            dense: true,
+                            value:
+                                manager.isChapterDownloaded(uid, e.id) ||
+                                chosen.contains(e.id),
+                            onChanged: manager.isChapterDownloaded(uid, e.id)
+                                ? null
+                                : (v) => setSheet(() {
+                                    if (v == true) {
+                                      chosen.add(e.id);
+                                    } else {
+                                      chosen.remove(e.id);
+                                    }
+                                  }),
+                            title: Text(e.title, maxLines: 2),
+                            subtitle: manager.isChapterDownloaded(uid, e.id)
+                                ? const Text('ดาวน์โหลดแล้ว')
+                                : null,
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: chosen.isEmpty
+                            ? null
+                            : () => Navigator.pop(ctx, [
+                                for (final e in list)
+                                  if (chosen.contains(e.id)) e,
+                              ]),
+                        child: Text('ดาวน์โหลด (${chosen.length} ตอน)'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Widget _episodeBar() => Padding(

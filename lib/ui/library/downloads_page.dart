@@ -734,6 +734,16 @@ class DownloadsPageState extends State<DownloadsPage> {
   };
 
   Future<void> _openTask(BuildContext context, DownloadTask task) {
+    if (task.isVideo) {
+      return Nav.push(
+        context,
+        DetailPage(
+          source: task.item.source,
+          id: task.item.id,
+          preview: task.item,
+        ),
+      );
+    }
     if (task.chapters.length > 1) {
       return _TaskTile(task: task)._chapters(context);
     }
@@ -836,6 +846,12 @@ class _TaskTile extends StatelessWidget {
   Future<void> _open(BuildContext context) async {
     final t = DownloadManager.instance.task(task.uid);
     if (!context.mounted || t == null) return;
+    if (t.isVideo) {
+      return Nav.push(
+        context,
+        DetailPage(source: t.item.source, id: t.item.id, preview: t.item),
+      );
+    }
     if (t.chapters.length > 1) {
       return _chapters(context);
     }
