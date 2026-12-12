@@ -11,6 +11,7 @@ class WebPlaybackPolicy {
     this.embedFrame = false,
     this.script,
     this.thirdPartyCookies = false,
+    this.openFrames = false,
   }) : navigationDomains = {registrableDomain(url.host), ...navigationDomains},
        frameDomains = {...frameDomains} {
     if (!safeUri(url) ||
@@ -32,6 +33,7 @@ class WebPlaybackPolicy {
         referer: _safeReferer(json['referer']),
         embedFrame: json['embedFrame'] == true && _safeReferer(json['referer']) != null,
         thirdPartyCookies: json['thirdPartyCookies'] == true,
+        openFrames: json['openFrames'] == true,
         script: json['script'] is String && (json['script'] as String).length <= 20000
             ? json['script'] as String
             : null,
@@ -53,6 +55,9 @@ class WebPlaybackPolicy {
 
   /// Let embedded players (other sites inside the page) keep their cookies.
   final bool thirdPartyCookies;
+
+  /// Allow embedded players to load nested https frames from any host.
+  final bool openFrames;
   final Uri url;
   final Set<String> navigationDomains;
   final Set<String> frameDomains;
@@ -71,12 +76,14 @@ class WebPlaybackPolicy {
       (safeUri(uri) && hostInDomains(uri.host, navigationDomains));
 
   bool allowsFrame(Uri uri) =>
+      (openFrames && uri.scheme == 'https') ||
       challengeFrameNavigationAllowed(uri, isForMainFrame: false) ||
       (safeUri(uri) &&
           hostInDomains(uri.host, {...navigationDomains, ...frameDomains}));
 
   /// Android 的异步导航回调不会拦截子框架，必须同时使用原生正则规则。
   String get blockedFramePattern {
+    if (openFrames) return r'^(?!(?:about:blank$|https://)).*';
     final domains = {
       ...navigationDomains,
       ...frameDomains,

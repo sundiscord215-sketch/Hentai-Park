@@ -69,7 +69,7 @@
   const FEEDS = { latest: '', movies: 'movies', anime: 'anime' };
 
   Park.register({
-    key: 'animeruka', name: 'AnimeRuka', version: '0.0.11', minAppVersion: '0.13.6',
+    key: 'animeruka', name: 'AnimeRuka', version: '0.0.12', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#EF4444', language: 'th',
     description: 'อนิเมะซับไทย/พากย์ไทย (animeruka.com)',
     homepage: ORIGIN,
@@ -196,6 +196,7 @@
         navigationDomains: ['animeruka.com'],
         frameDomains: ['animemami.xyz', 'abyssplayer.com', 'abyss.to', 'ok.ru', 'player24k.com'],
         thirdPartyCookies: true,
+    openFrames: true,
         script: only === 4 ? undefined : playerScript(only || 1),
       };
     },

@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/app_lock.dart';
@@ -298,6 +299,7 @@ class _WebVideoPageState extends State<WebVideoPage>
       }
       if (!mounted || !identical(session, _keepAlive)) return;
       _ready = true;
+      _log('ready', stage: 'open');
       if (policy.embedFrame && policy.referer != null) {
         final src = const HtmlEscape(HtmlEscapeMode.attribute).convert(
           policy.url.toString(),
@@ -608,6 +610,15 @@ class _WebVideoPageState extends State<WebVideoPage>
               ),
               actions: [
                 TranslationControls(source: widget.work.source),
+                if (policy != null)
+                  IconButton(
+                    tooltip: 'Chrome',
+                    icon: const Icon(Icons.open_in_browser_rounded),
+                    onPressed: () => launchUrl(
+                      policy.url,
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
                 IconButton(
                   tooltip: tr('刷新'),
                   icon: const Icon(Icons.refresh_rounded),
@@ -667,6 +678,7 @@ class _WebVideoPageState extends State<WebVideoPage>
                     thirdPartyCookiesEnabled: policy.thirdPartyCookies,
                     javaScriptBridgeEnabled: false,
                     useShouldOverrideUrlLoading: true,
+                    useOnLoadResource: true,
                     regexToCancelSubFramesLoading: policy.blockedFramePattern,
                     supportMultipleWindows: true,
                     allowFileAccess: false,
@@ -684,10 +696,27 @@ class _WebVideoPageState extends State<WebVideoPage>
                         handled: true,
                         action: DownloadStartResponseAction.CANCEL,
                       ),
-                  onPermissionRequest: (_, request) async => PermissionResponse(
-                    resources: request.resources,
-                    action: PermissionResponseAction.DENY,
-                  ),
+                  onPermissionRequest: (_, request) async {
+                    final drm = request.resources.every(
+                      (r) => r == PermissionResourceType.PROTECTED_MEDIA_ID,
+                    );
+                    _log(drm ? 'hit' : 'blocked', stage: 'credentials');
+                    return PermissionResponse(
+                      resources: request.resources,
+                      action: drm
+                          ? PermissionResponseAction.GRANT
+                          : PermissionResponseAction.DENY,
+                    );
+                  },
+                  onReceivedError: (c, request, error) {
+                    if (_active(c, session)) {
+                      _log(
+                        'failure',
+                        stage: 'navigation',
+                        uri: Uri.tryParse(request.url.toString()),
+                      );
+                    }
+                  },
                   shouldOverrideUrlLoading: (c, action) async {
                     final uri = Uri.tryParse(
                       action.request.url?.toString() ?? '',
