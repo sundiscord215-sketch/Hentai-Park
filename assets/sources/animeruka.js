@@ -69,7 +69,7 @@
   const FEEDS = { latest: '', movies: 'movies', anime: 'anime' };
 
   Park.register({
-    key: 'animeruka', name: 'AnimeRuka', version: '0.0.8', minAppVersion: '0.13.6',
+    key: 'animeruka', name: 'AnimeRuka', version: '0.0.9', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#EF4444', language: 'th',
     description: 'อนิเมะซับไทย/พากย์ไทย (animeruka.com)',
     homepage: ORIGIN,
@@ -117,11 +117,20 @@
       return doc;
     },
 
+    // Temporary diagnostics: show what the app actually received when no works could be read.
+    emptyError(doc) {
+      const body = text(doc.querySelector('body')).slice(0, 160);
+      return Park.error('PARSE', `อ่านรายการไม่ได้ · หน้า: ${text(doc.querySelector('title')) || '(ไม่มีชื่อ)'} · ${body || '(ว่าง)'}`);
+    },
+
     async feed(key, { page = 1 } = {}) {
       const n = Math.max(1, Math.floor(Number(page) || 1));
       const get = FEEDS[key] ?? '';
       const path = (n > 1 ? `/anime/page/${n}/` : '/anime/') + (get ? `?get=${get}` : '');
-      return this.parseList(await this.page(path), n);
+      const doc = await this.page(path);
+      const r = this.parseList(doc, n);
+      if (!r.items.length && n === 1) throw this.emptyError(doc);
+      return r;
     },
 
     async search({ keyword = '', page = 1 } = {}) {
