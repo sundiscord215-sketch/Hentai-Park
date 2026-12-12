@@ -21,7 +21,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.3', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.4', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,
@@ -111,10 +111,34 @@
       const page = await this.http.text(pageUrl, { timeout: 20000, headers: { Referer: ORIGIN + '/' } });
       const clean = (t) => String(t).replace(/\\\//g, '/').replace(/&amp;/g, '&');
       const html = clean(page);
+      const b64 = (raw) => {
+        const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+        const t = String(raw).replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+        let out = '', bits = 0, acc = 0;
+        for (const ch of t) {
+          const v = A.indexOf(ch);
+          if (v < 0) return '';
+          acc = (acc << 6) | v; bits += 6;
+          if (bits >= 8) { bits -= 8; out += String.fromCharCode((acc >> bits) & 255); }
+        }
+        return out;
+      };
       const frames = [];
+      const add = (u) => { const a = absolute(u); if (a && !frames.includes(a)) frames.push(a); };
+      // The site builds the player iframe from base64 text in an inline script, so look at the plain HTML
+      // first and then at every base64-looking literal.
       const re = /<iframe[^>]+src=["']([^"']*\/player\/[^"']*)["']/gi;
       let m;
-      while ((m = re.exec(html))) frames.push(absolute(m[1]));
+      while ((m = re.exec(html))) add(m[1]);
+      const direct = /["'(]((?:https?:)?\/\/[^"'\s<>]*\/player\/[^"'\s<>]*|\/player\/[^"'\s<>]*)["')]/gi;
+      while ((m = direct.exec(html))) add(m[1]);
+      const lits = html.match(/[A-Za-z0-9+/_-]{16,}={0,2}/g) || [];
+      for (const lit of lits.slice(0, 40)) {
+        const dec = clean(b64(lit));
+        if (!dec || /[^\x09\x0a\x0d\x20-\x7e]/.test(dec)) continue;
+        const hit = dec.match(/(?:https?:)?\/\/[^"'\s<>]*\/player\/[^"'\s<>]*|\/player\/[^"'\s<>]*/);
+        if (hit) add(hit[0]);
+      }
       const results = [];
       for (const frame of frames.slice(0, 2)) {
         if (!frame) continue;
