@@ -90,6 +90,10 @@ class _WebVideoPageState extends State<WebVideoPage>
   bool _found = false;
   bool _downloading = false;
   String? _episode;
+  bool _uiShown = false;
+  bool _stalled = false;
+  bool _srcLogged = false;
+  bool _kicked = false;
 
   List<Chapter> get _chapters => widget.work.chapters ?? const <Chapter>[];
 
@@ -254,6 +258,10 @@ class _WebVideoPageState extends State<WebVideoPage>
         _error = null;
         _ready = false;
         _found = false;
+        _uiShown = false;
+        _stalled = false;
+        _srcLogged = false;
+        _kicked = false;
         _progress = 0;
       });
       await _release(old, id, oldEnvironment, oldProfile);
@@ -371,6 +379,8 @@ class _WebVideoPageState extends State<WebVideoPage>
     _poll?.cancel();
     var ticks = 0;
     var mediaTries = 0;
+    _srcLogged = false;
+    _kicked = false;
     _poll = Timer.periodic(const Duration(milliseconds: 500), (timer) async {
       ticks++;
       if (!_active(controller, session)) {
@@ -396,18 +406,39 @@ class _WebVideoPageState extends State<WebVideoPage>
           }
           return;
         }
-        if (mediaTries++ >= 20) {
-          timer.cancel();
-          return;
-        }
-        final src = await controller.evaluateJavascript(
+        final raw = await controller.evaluateJavascript(
           source:
-              "(function(){try{var f=document.querySelector('iframe.__pkf');var v=f.contentDocument.querySelector('video');return v?(v.currentSrc||v.src||''):''}catch(e){return ''}})()",
+              "(function(){var c=window.__pkCmd||'';window.__pkCmd='';return JSON.stringify({c:c,s:window.__pkState||null})})()",
         );
-        final uri = Uri.tryParse('${src ?? ''}');
-        if (uri != null && uri.host.isNotEmpty) {
-          _log('hit', stage: 'page', uri: uri);
-          timer.cancel();
+        if (!_active(controller, session)) return;
+        final data = jsonDecode('${raw ?? 'null'}');
+        if (data is! Map) return;
+        if (data['c'] == 'fs') _setFullscreen(!_fullscreen);
+        final st = data['s'];
+        if (st is! Map) return;
+        final shown = st['ui'] == true;
+        if (shown != _uiShown) setState(() => _uiShown = shown);
+        final src = '${st['src'] ?? ''}';
+        final ready = (st['rs'] as num? ?? 0) >= 2;
+        mediaTries++;
+        if (!_srcLogged && src.isNotEmpty) {
+          _srcLogged = true;
+          final uri = Uri.tryParse(src);
+          if (uri != null && uri.host.isNotEmpty) _log('hit', stage: 'page', uri: uri);
+        }
+        if (ready || (st['t'] as num? ?? 0) > 0) {
+          mediaTries = 0;
+          _kicked = false;
+          if (_stalled) setState(() => _stalled = false);
+        } else if (mediaTries == 16 && !_kicked) {
+          _kicked = true;
+          _log('waiting', stage: 'page');
+          await controller.evaluateJavascript(
+            source: 'window.__pkPlay && window.__pkPlay()',
+          );
+        } else if (mediaTries >= 32 && !_stalled) {
+          _log('failure', stage: 'page');
+          setState(() => _stalled = true);
         }
       } catch (_) {}
     });
@@ -1030,7 +1061,7 @@ class _WebVideoPageState extends State<WebVideoPage>
                     child: Center(child: CircularProgressIndicator()),
                   ),
                 ),
-              if (policy != null && policy.script != null && _fullscreen && _found)
+              if (policy != null && policy.script != null && _fullscreen && _found && _uiShown)
                 Positioned(
                   top: 4,
                   right: 8,
@@ -1049,6 +1080,28 @@ class _WebVideoPageState extends State<WebVideoPage>
                         icon: const Icon(Icons.skip_next_rounded),
                       ),
                     ],
+                  ),
+                ),
+              if (_stalled && _error == null)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Colors.black87,
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'โหลดวิดีโอไม่สำเร็จ',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            onPressed: _load,
+                            child: const Text('ลองใหม่'),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               if (_error != null)

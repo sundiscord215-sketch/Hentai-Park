@@ -7,75 +7,101 @@
 (function () {
   const ORIGIN = 'https://anifume.com';
   const ID = /^\d{1,9}$/;
-  // Injected into the episode page: keep only the player iframe, full screen, plus an overlay (back/forward 10s,
-  // play/pause, seek bar, fullscreen). The app adds previous/next/download buttons below and calls
-  // window.__pkPrev / __pkNext / __pkSrc. The player iframe is same-origin, so its <video> can be driven here.
+  // Injected into the episode page: keep only the player iframe, full screen, with our own overlay
+  // (tap to show/hide, back/forward 10s, play/pause, draggable seek bar, fullscreen request).
+  // The app polls window.__pkState and window.__pkCmd (no JS bridge exists) and adds the episode buttons.
   const PLAYER_SCRIPT = `(function(){
-    var tries = 0, root = null, hideTimer = null, frame = null, ui = {};
-    window.__pkSrc = function(){ var v = video(); return v ? (v.currentSrc || v.src || '') : ''; };
+    var tries = 0, hideTimer = null, frame = null, ui = {}, shown = false, drag = false;
+    var P = '#A56BFF', D = '#1C1C1E';
+    window.__pkCmd = '';
+    window.__pkState = null;
+    window.__pkPlay = function(){ var v = video(); if (v) { try { v.muted = false; var r = v.play(); if (r && r.catch) r.catch(function(){}); } catch (e) {} } };
     function video(){ try { return frame && frame.contentDocument.querySelector('video'); } catch (e) { return null; } }
     function fmt(t){ if (!isFinite(t)) t = 0; t = Math.floor(t); var m = Math.floor(t / 60), s = t % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
-    function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
-    function show(){
-      if (!root) return;
-      root.style.visibility = 'visible'; root.style.opacity = '1';
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(function(){ root.style.opacity = '0'; setTimeout(function(){ if (root.style.opacity === '0') root.style.visibility = 'hidden'; }, 300); }, 3500);
+    function mk(tag, css, html){ var e = document.createElement(tag); e.style.cssText = css; if (html) e.innerHTML = html; return e; }
+    function icon(kind){
+      if (kind === 'play') return '<svg width="30" height="30" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="' + D + '"/></svg>';
+      if (kind === 'pause') return '<svg width="30" height="30" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="' + D + '"/><rect x="14" y="5" width="4" height="14" rx="1" fill="' + D + '"/></svg>';
+      var back = kind === 'back';
+      return '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#F2F2F7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+        (back ? '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/>' : '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>') +
+        '<text x="12" y="15.5" text-anchor="middle" font-size="8" font-weight="700" fill="#F2F2F7" stroke="none" font-family="sans-serif">10</text></svg>';
     }
-    function mk(tag, css, txt){ var e = document.createElement(tag); e.style.cssText = css; if (txt) e.textContent = txt; return e; }
-    function btn(label, css, fn){
-      var b = mk('button', 'pointer-events:auto;border:0;color:#F2F2F7;font-size:26px;background:transparent;padding:6px 14px;' + css, label);
-      b.addEventListener('click', function(e){ e.stopPropagation(); fn(); show(); });
+    function setShown(on){
+      shown = on;
+      ui.box.style.opacity = on ? '1' : '0';
+      ui.box.style.visibility = on ? 'visible' : 'hidden';
+      clearTimeout(hideTimer);
+      if (on) hideTimer = setTimeout(function(){ if (!drag) setShown(false); }, 3500);
+    }
+    function bump(){ if (shown) setShown(true); }
+    function btn(html, css, fn){
+      var b = mk('div', 'pointer-events:auto;display:flex;align-items:center;justify-content:center;' + css, html);
+      b.addEventListener('click', function(e){ e.stopPropagation(); fn(); bump(); });
       return b;
     }
     function build(){
-      root = mk('div', 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:none;opacity:0;transition:opacity .25s;font-family:sans-serif;');
-      root.className = '__pkbar';
-      var mid = mk('div', 'position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;gap:34px;');
-      mid.appendChild(btn('⟲10', '', function(){ var v = video(); if (v) v.currentTime = Math.max(0, v.currentTime - 10); }));
-      ui.play = btn('⏸', 'width:56px;height:56px;border-radius:50%;background:#A56BFF;color:#1C1C1E;padding:0;', function(){ var v = video(); if (v) { if (v.paused) v.play(); else v.pause(); } });
+      var st = document.createElement('style');
+      st.textContent = '@keyframes __pkspin{to{transform:rotate(360deg)}}';
+      document.head.appendChild(st);
+      ui.layer = mk('div', 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:auto;background:transparent;-webkit-tap-highlight-color:transparent;font-family:sans-serif;');
+      ui.layer.className = '__pkbar';
+      ui.layer.addEventListener('click', function(){ setShown(!shown); });
+      ui.spin = mk('div', 'position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border:4px solid rgba(255,255,255,.25);border-top-color:' + P + ';border-radius:50%;animation:__pkspin .9s linear infinite;pointer-events:none;display:none;');
+      ui.layer.appendChild(ui.spin);
+      ui.box = mk('div', 'position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;visibility:hidden;transition:opacity .2s;background:rgba(0,0,0,.28);');
+      ui.box.className = '__pkbar';
+      var mid = mk('div', 'position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;gap:40px;');
+      mid.appendChild(btn(icon('back'), 'width:64px;height:64px;', function(){ var v = video(); if (v) v.currentTime = Math.max(0, v.currentTime - 10); }));
+      ui.play = btn(icon('pause'), 'width:64px;height:64px;border-radius:50%;background:' + P + ';', function(){ var v = video(); if (v) { if (v.paused) window.__pkPlay(); else v.pause(); } });
       mid.appendChild(ui.play);
-      mid.appendChild(btn('10⟳', '', function(){ var v = video(); if (v) v.currentTime = v.currentTime + 10; }));
-      root.appendChild(mid);
-      var bot = mk('div', 'position:absolute;left:12px;right:12px;bottom:10px;display:flex;align-items:center;gap:10px;color:#F2F2F7;font-size:12px;');
-      ui.cur = mk('span', '', '00:00');
-      ui.bar = mk('div', 'flex:1;height:22px;display:flex;align-items:center;pointer-events:auto;');
+      mid.appendChild(btn(icon('fwd'), 'width:64px;height:64px;', function(){ var v = video(); if (v) v.currentTime = v.currentTime + 10; }));
+      ui.box.appendChild(mid);
+      var bot = mk('div', 'position:absolute;left:12px;right:12px;bottom:6px;display:flex;align-items:center;gap:10px;color:#F2F2F7;font-size:12px;');
+      ui.cur = mk('span', 'min-width:38px;', '00:00');
+      ui.bar = mk('div', 'flex:1;height:44px;display:flex;align-items:center;pointer-events:auto;touch-action:none;');
       var track = mk('div', 'flex:1;height:4px;background:#48484A;border-radius:2px;position:relative;');
-      ui.fill = mk('div', 'height:4px;width:0;background:#A56BFF;border-radius:2px;');
-      track.appendChild(ui.fill); ui.bar.appendChild(track);
-      ui.bar.addEventListener('click', function(e){
-        e.stopPropagation();
-        var v = video(), r = track.getBoundingClientRect();
-        if (v && v.duration) v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * v.duration;
-        show();
-      });
-      ui.dur = mk('span', '', '00:00');
+      ui.fill = mk('div', 'height:4px;width:0;background:' + P + ';border-radius:2px;');
+      ui.knob = mk('div', 'position:absolute;top:-5px;left:0;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:' + P + ';');
+      track.appendChild(ui.fill); track.appendChild(ui.knob); ui.bar.appendChild(track);
+      function ratio(e){ var r = track.getBoundingClientRect(); var x = (e.touches && e.touches[0] ? e.touches[0].clientX : (e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : e.clientX)); return Math.max(0, Math.min(1, (x - r.left) / r.width)); }
+      var last = 0;
+      function paint(q){ var v = video(); ui.fill.style.width = (q * 100) + '%'; ui.knob.style.left = (q * 100) + '%'; if (v && v.duration) ui.cur.textContent = fmt(q * v.duration); }
+      ui.bar.addEventListener('touchstart', function(e){ e.stopPropagation(); drag = true; clearTimeout(hideTimer); last = ratio(e); paint(last); }, { passive: true });
+      ui.bar.addEventListener('touchmove', function(e){ e.stopPropagation(); if (drag) { last = ratio(e); paint(last); } }, { passive: true });
+      ui.bar.addEventListener('touchend', function(e){ e.stopPropagation(); if (!drag) return; drag = false; var v = video(); if (v && v.duration) v.currentTime = last * v.duration; setShown(true); }, { passive: true });
+      ui.bar.addEventListener('click', function(e){ e.stopPropagation(); var v = video(); if (v && v.duration) v.currentTime = ratio(e) * v.duration; bump(); });
+      ui.dur = mk('span', 'min-width:38px;text-align:right;', '00:00');
       bot.appendChild(ui.cur); bot.appendChild(ui.bar); bot.appendChild(ui.dur);
-      bot.appendChild(btn('⛶', 'font-size:20px;padding:0 4px;', function(){
-        var d = document.documentElement;
-        if (isFull()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
-        else { (d.requestFullscreen || d.webkitRequestFullscreen).call(d); }
-      }));
-      root.appendChild(bot);
-      document.body.appendChild(root);
-      document.addEventListener('fullscreenchange', show);
-      document.addEventListener('webkitfullscreenchange', show);
-      setInterval(function(){
-        try {
-          var fd = frame.contentDocument;
-          if (fd && fd.head && !fd.getElementById('__pkcss')) {
-            var cs = fd.createElement('style'); cs.id = '__pkcss';
-            cs.textContent = '.jw-controls,.jw-controlbar,.jw-display,.jw-display-container,.jw-controls-backdrop,.jw-title,.jw-nextup-container,.jw-settings-menu,.jw-logo,.jw-rightclick,.jw-icon-rewind,.jw-icon-display{display:none!important}';
-            fd.head.appendChild(cs);
-            fd.addEventListener('touchstart', show, true); fd.addEventListener('click', show, true);
-          }
-        } catch (e) {}
-        var v = video(); if (!v) return;
-        ui.cur.textContent = fmt(v.currentTime); ui.dur.textContent = fmt(v.duration);
-        ui.fill.style.width = (v.duration ? Math.min(100, v.currentTime / v.duration * 100) : 0) + '%';
-        ui.play.textContent = v.paused ? '▶' : '⏸';
-      }, 500);
-      show();
+      bot.appendChild(btn('<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F2F2F7" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>', 'width:44px;height:44px;', function(){ window.__pkCmd = 'fs'; }));
+      ui.box.appendChild(bot);
+      ui.layer.appendChild(ui.box);
+      document.body.appendChild(ui.layer);
+      setShown(true);
+      setInterval(tick, 400);
+    }
+    function tick(){
+      try {
+        var fd = frame.contentDocument;
+        if (fd && fd.head && !fd.getElementById('__pkcss')) {
+          var cs = fd.createElement('style'); cs.id = '__pkcss';
+          cs.textContent = '.jw-controls,.jw-controlbar,.jw-display,.jw-display-container,.jw-controls-backdrop,.jw-title,.jw-nextup-container,.jw-settings-menu,.jw-logo,.jw-rightclick,.jw-preview,.jw-spinner,.jw-error{display:none!important}';
+          fd.head.appendChild(cs);
+        }
+      } catch (e) {}
+      var v = video();
+      var ready = !!v && v.readyState >= 3;
+      ui.spin.style.display = ready || !v ? (v ? 'none' : 'block') : 'block';
+      if (v) {
+        if (!drag) {
+          ui.cur.textContent = fmt(v.currentTime);
+          var q = v.duration ? Math.min(1, v.currentTime / v.duration) : 0;
+          ui.fill.style.width = (q * 100) + '%'; ui.knob.style.left = (q * 100) + '%';
+        }
+        ui.dur.textContent = fmt(v.duration);
+        ui.play.innerHTML = icon(v.paused ? 'play' : 'pause');
+      }
+      window.__pkState = { ui: shown, src: v ? (v.currentSrc || v.src || '') : '', rs: v ? v.readyState : -1, ns: v ? v.networkState : -1, err: v && v.error ? v.error.code : 0, paused: v ? v.paused : true, t: v ? v.currentTime : 0 };
     }
     function fit() {
       var list = document.querySelectorAll('iframe');
@@ -88,7 +114,7 @@
         'body *:not(.__pk):not(.__pk *):not(.__pkbar):not(.__pkbar *){visibility:hidden!important}' +
         'body>*:not(.__pk):not(.__pkbar){display:none!important}' +
         '.__pk{display:block!important;visibility:visible!important;position:static!important;margin:0!important;padding:0!important;width:auto!important;height:auto!important;max-width:none!important;float:none!important;transform:none!important;overflow:visible!important}' +
-        'iframe.__pkf{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;border:0!important;z-index:2147483646!important;visibility:visible!important;display:block!important;background:#000!important}';
+        'iframe.__pkf{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;border:0!important;z-index:2147483646!important;visibility:visible!important;display:block!important;background:#000!important;pointer-events:none!important}';
       document.head.appendChild(st);
       var n = frame.parentElement;
       while (n && n !== document.body) { n.classList.add('__pk'); n = n.parentElement; }
@@ -101,6 +127,7 @@
     }
     fit();
   })();`;
+
   const TOKEN = /^[A-Za-z0-9_-]{4,80}$/;
   const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
   const missing = () => Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
@@ -115,7 +142,7 @@
   };
 
   Park.register({
-    key: 'anifume', name: 'Anifume', version: '0.0.8', minAppVersion: '0.13.6',
+    key: 'anifume', name: 'Anifume', version: '0.0.9', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#8B5CF6', language: 'th',
     description: 'อนิเมะซับไทย (anifume.com)',
     homepage: ORIGIN,
