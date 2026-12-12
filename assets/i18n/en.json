@@ -2083,5 +2083,7 @@
   "已找到 {count} 条视频": "Found {count} videos",
   "播放全部": "Play all",
   "更新列表": "Update playlist",
-  "保存失败": "Could not save"
+  "保存失败": "Could not save",
+  "继续上划进入下一章": "Swipe up to open the next chapter",
+  "快到了，继续上划": "Almost there, keep swiping up"
 }

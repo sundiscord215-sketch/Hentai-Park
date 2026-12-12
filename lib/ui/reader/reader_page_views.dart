@@ -72,7 +72,9 @@ mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
       panEnabled: _zoomed,
       child: PageStorage(
         bucket: _positionStorage,
-        child: ScrollablePositionedList.builder(
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onEndOverscroll,
+          child: ScrollablePositionedList.builder(
           key: PageStorageKey((widget.work.uid, _chapterId, _loadGeneration)),
           itemScrollController: _itemScroll,
           itemPositionsListener: _positions,
@@ -83,9 +85,9 @@ mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
           itemCount: pages.length + 1,
           itemBuilder: (context, i) {
             if (i == pages.length) {
-              return ReaderChapterEnd(
+              return ReaderChapterPull(
                 hasNext: _hasNextChapter,
-                onNext: _nextChapter,
+                pull: _endPull,
               );
             }
             final image = ReaderImage(
@@ -105,8 +107,40 @@ mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
                 : image;
           },
         ),
+        ),
       ),
     );
+  }
+
+  /// Dragging up past the end of the strip fills the gauge; a full gauge opens
+  /// the next chapter. Letting go early drains it again.
+  bool _onEndOverscroll(ScrollNotification n) {
+    if (!_hasNextChapter) return false;
+    if (n is OverscrollNotification && n.dragDetails != null) {
+      if (n.overscroll > 0) {
+        _endPullDecay?.cancel();
+        final next = (_endPull.value + n.overscroll / 320).clamp(0.0, 1.0);
+        _endPull.value = next;
+        if (next >= 1) {
+          _endPull.value = 0;
+          _nextChapter();
+        }
+      } else if (n.overscroll < 0 && _endPull.value > 0) {
+        _endPull.value = (_endPull.value + n.overscroll / 320).clamp(0.0, 1.0);
+      }
+    } else if (n is ScrollEndNotification && _endPull.value > 0) {
+      _endPullDecay?.cancel();
+      _endPullDecay = Timer.periodic(const Duration(milliseconds: 60), (t) {
+        final v = _endPull.value - 0.03;
+        if (v <= 0) {
+          _endPull.value = 0;
+          t.cancel();
+        } else {
+          _endPull.value = v;
+        }
+      });
+    }
+    return false;
   }
 
   Widget _pageImage(int i, {Alignment alignment = Alignment.center}) {

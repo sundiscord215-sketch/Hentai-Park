@@ -80,6 +80,9 @@ abstract class _ReaderBase extends State<ReaderPage> {
   List<Spread> _spreads = const [];
   final _zoom = TransformationController();
   bool _zoomed = false;
+  // Custom build: swipe up past the last page to fill a gauge and open the next chapter.
+  final ValueNotifier<double> _endPull = ValueNotifier<double>(0);
+  Timer? _endPullDecay;
   final _focus = FocusNode();
   Timer? _saveTimer;
   CancelToken? _request;
@@ -161,6 +164,8 @@ class _ReaderPageState extends _ReaderBase
     }
     unawaited(PlatformBridge.setSystemBarsHidden(false));
     _pager?.dispose();
+    _endPullDecay?.cancel();
+    _endPull.dispose();
     _zoom.dispose();
     _focus.dispose();
     super.dispose();
@@ -199,6 +204,8 @@ class _ReaderPageState extends _ReaderBase
     final request = _request = CancelToken();
     final chapterId = _chapterId;
     _saveTimer?.cancel();
+    _endPullDecay?.cancel();
+    _endPull.value = 0;
     _positions.itemPositions.removeListener(_onScroll);
     _positions = ItemPositionsListener.create();
     _positionStorage = PageStorageBucket();

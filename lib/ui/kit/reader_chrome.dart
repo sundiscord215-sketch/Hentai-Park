@@ -448,3 +448,70 @@ class ReaderChapterEnd extends StatelessWidget {
     );
   }
 }
+
+
+/// Thin strip after the last page: a gauge that fills while the reader keeps
+/// swiping up, then the next chapter opens.
+class ReaderChapterPull extends StatelessWidget {
+  const ReaderChapterPull({
+    super.key,
+    required this.hasNext,
+    required this.pull,
+  });
+  final bool hasNext;
+  final ValueListenable<double> pull;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurface;
+    return SizedBox(
+      height: 72,
+      child: Center(
+        child: hasNext
+            ? ValueListenableBuilder<double>(
+                valueListenable: pull,
+                builder: (context, v, _) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          CircularProgressIndicator(
+                            value: 1,
+                            strokeWidth: 2.5,
+                            color: color.withValues(alpha: .2),
+                          ),
+                          CircularProgressIndicator(
+                            value: v,
+                            strokeWidth: 2.5,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          Icon(
+                            Icons.arrow_downward_rounded,
+                            size: 18,
+                            color: color.withValues(alpha: .6),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      v >= .7 ? tr('快到了，继续上划') : tr('继续上划进入下一章'),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: color.withValues(alpha: .7)),
+                    ),
+                  ],
+                ),
+              )
+            : Text(
+                tr('全部读完啦'),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: color.withValues(alpha: .7)),
+              ),
+      ),
+    );
+  }
+}
