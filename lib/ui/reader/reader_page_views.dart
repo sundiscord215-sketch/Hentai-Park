@@ -119,14 +119,14 @@ mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
     if (n is OverscrollNotification && n.dragDetails != null) {
       if (n.overscroll > 0) {
         _endPullDecay?.cancel();
-        final next = (_endPull.value + n.overscroll / 320).clamp(0.0, 1.0);
+        final next = (_endPull.value + n.overscroll / 320).clamp(0.0, 1.0).toDouble();
         _endPull.value = next;
         if (next >= 1) {
           _endPull.value = 0;
           _nextChapter();
         }
       } else if (n.overscroll < 0 && _endPull.value > 0) {
-        _endPull.value = (_endPull.value + n.overscroll / 320).clamp(0.0, 1.0);
+        _endPull.value = (_endPull.value + n.overscroll / 320).clamp(0.0, 1.0).toDouble();
       }
     } else if (n is ScrollEndNotification && _endPull.value > 0) {
       _endPullDecay?.cancel();
