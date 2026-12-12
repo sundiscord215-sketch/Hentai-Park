@@ -1,3 +1,4 @@
+import '../../core/server_choice.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -705,6 +706,16 @@ class _DetailPageState extends State<DetailPage> with RouteAware {
           ),
         ),
       if (ordered != null && ordered.isNotEmpty) ...[
+        if (d.json['episodeServers'] is List &&
+            (d.json['episodeServers'] as List).length > 1)
+          SliverToBoxAdapter(
+            child: _ServerTabs(
+              source: widget.source,
+              names: (d.json['episodeServers'] as List)
+                  .map((e) => e.toString())
+                  .toList(),
+            ),
+          ),
         SliverToBoxAdapter(child: _chapterHeader(context, chapters!)),
         SliverList.separated(
           itemCount: ordered.length,
@@ -752,5 +763,60 @@ class _DetailPageState extends State<DetailPage> with RouteAware {
           ),
         ),
     ];
+  }
+}
+
+
+/// Player-server tabs shown above an episode list (main / backup servers).
+class _ServerTabs extends StatelessWidget {
+  const _ServerTabs({required this.source, required this.names});
+  final String source;
+  final List<String> names;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final choice = ServerChoice.of(source);
+    return ValueListenableBuilder<int>(
+      valueListenable: choice,
+      builder: (context, current, _) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.page),
+        child: Row(
+          children: [
+            for (var i = 0; i < names.length; i++)
+              Expanded(
+                child: InkWell(
+                  onTap: () => choice.value = i,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: current == i
+                              ? scheme.primary
+                              : scheme.outlineVariant,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      names[i],
+                      style: TextStyle(
+                        color: current == i
+                            ? scheme.onSurface
+                            : scheme.onSurfaceVariant,
+                        fontWeight: current == i
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }

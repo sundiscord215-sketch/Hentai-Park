@@ -22,7 +22,7 @@
   const FEEDS = { latest: '', movies: 'movies', anime: 'anime' };
 
   Park.register({
-    key: 'animeruka', name: 'AnimeRuka', version: '0.0.6', minAppVersion: '0.13.6',
+    key: 'animeruka', name: 'AnimeRuka', version: '0.0.7', minAppVersion: '0.13.6',
     type: 'video', category: 'anime', color: '#EF4444', language: 'th',
     description: 'อนิเมะซับไทย/พากย์ไทย (animeruka.com)',
     homepage: ORIGIN,
@@ -102,9 +102,8 @@
           if (s.length !== 2 || s[0] !== 'ep' || seen.has(s[1])) continue;
           seen.add(s[1]);
           const name = text(a.closest('li')?.querySelector('.episodiotitle a')) || text(a);
-          const base = (seasons.length > 1 && label ? label + ' · ' : '') + (name || s[1]);
-          // One row per server (the main one often stalls on a bot check, so the others are offered too).
-          SERVERS.forEach((sv, i) => chapters.push({ id: i === 0 ? s[1] : `${s[1]}~${i + 1}`, title: `${base} · ${sv}` }));
+          const short = /ตอนที่\s*[\d.]+/.exec(name || '')?.[0] || name || s[1];
+          chapters.push({ id: s[1], title: (seasons.length > 1 && label ? label + ' · ' : '') + short });
         }
       });
       const tags = [];
@@ -114,7 +113,7 @@
       }
       return {
         id, title, cover: absolute(cover), description, url: `${ORIGIN}/anime/${id}/`,
-        chapters: chapters.length ? chapters : null, tags, mediaKind: 'video',
+        chapters: chapters.length ? chapters : null, episodeServers: SERVERS, tags, mediaKind: 'video',
       };
     },
 

@@ -872,10 +872,15 @@ mixin _SourceApi on _SourceRegistry {
     String id, {
     String? episodeId,
     CancelToken? cancelToken,
-  }) async => (await _call(key, 'webVideo', [
-    id,
-    episodeId ?? '_',
-  ], cancelToken: cancelToken) as Map).cast<String, dynamic>();
+  }) async {
+    var ep = episodeId ?? '_';
+    final server = ServerChoice.of(key).value;
+    if (server > 0 && ep != '_') ep = '$ep~${server + 1}';
+    return (await _call(key, 'webVideo', [
+      id,
+      ep,
+    ], cancelToken: cancelToken) as Map).cast<String, dynamic>();
+  }
 
   Future<VoiceDirectoryPageData> voiceDirectory(
     String key,
