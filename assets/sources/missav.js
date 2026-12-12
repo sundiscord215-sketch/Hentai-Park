@@ -11,7 +11,7 @@ Park.register({
   },
   key: 'missav',
   name: 'MissAV',
-  version: '0.0.15', minAppVersion: '0.13.6',
+  version: '0.0.16', minAppVersion: '0.13.6',
   type: 'video',
   category: 'jav',
   color: '#EF4444',
@@ -373,7 +373,7 @@ Park.register({
       (this._actressPhotos ||= new Map()).set(id, cover);
       if (!/^https:\/\//.test(cover) || seen.has(id)) continue;
       seen.add(id);
-      items.push({id, title: name, cover, coverAspect: 1});
+      items.push({id, title: name, cover, coverAspect: 1, keyword: decodeURIComponent(path.split('/').pop())});
     }
     let totalPages = page;
     for (const a of doc.querySelectorAll('a[href*="page="]')) {

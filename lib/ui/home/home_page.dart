@@ -9,6 +9,7 @@ import '../../engine/source_manager.dart';
 import '../../library/library.dart';
 import '../discovery_navigation.dart';
 import '../history/history_page.dart';
+import '../jav/actress_catalog_page.dart';
 import '../history/recent_history.dart';
 import '../kit/kit.dart';
 import '../metadata/metadata_sites_page.dart';
@@ -219,7 +220,11 @@ class _HomePageState extends State<HomePage> {
     double buttonWidth(String label) =>
         (measure(label, context.text.labelMedium).width + 18 + Gap.xs + Gap.s)
             .clamp(48.0, double.infinity);
-    final toolsWidth = buttonWidth(tr('排行')) + buttonWidth(tr('搜图')) + 48;
+    final toolsWidth =
+        buttonWidth(tr('排行')) +
+        buttonWidth(tr('搜图')) +
+        buttonWidth(tr('演员')) +
+        48;
     final stacked =
         !PlatformCapabilities.desktop &&
         logoSize.width + Gap.xs + toolsWidth > available;
@@ -266,6 +271,11 @@ class _HomePageState extends State<HomePage> {
           Icons.leaderboard_outlined,
           tr('排行'),
           () => Nav.push(context, RankingsPage(category: selected.category)),
+        ),
+        action(
+          Icons.face_retouching_natural_outlined,
+          tr('演员'),
+          () => Nav.push(context, const ActressCatalogPage()),
         ),
         action(
           Icons.image_search_outlined,
