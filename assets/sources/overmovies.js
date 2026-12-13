@@ -1,0 +1,245 @@
+/* 4HD / Overmovies (4hd.me) — Thai-dubbed / Thai-subbed movies and series, WordPress + DooPlay theme.
+ * Checked on the live site 2026-12-13:
+ *  - lists: /movies/ , /tvshows/ (+ /page/N/), genre: /genre/<thai-slug>/page/N/ (48 cards <article class="item">),
+ *  - search: /?s=kw (+ /page/N/?s=kw), results in <div class="result-item">,
+ *  - series page lists episodes in .episodios li (link /episodes/<slug>/),
+ *  - the player is an iframe (4hd.player-247.com) that answers 403 unless the page itself embeds it, so the movie/episode
+ *    page is opened in the app's web player (webVideo); no direct media link is used.
+ * NOT run inside the app yet. */
+(function () {
+  const ORIGIN = 'https://4hd.me';
+  const missing = () => Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
+  const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
+  const page = (v) => Math.max(1, Math.floor(Number(v) || 1));
+  const GENRES = ['กีฬา', 'ครอบครัว', 'จินตนาการ', 'ดนตรี', 'ตลก', 'นิยายวิทยาศาสตร์', 'บู๊', 'ประวัติศาสตร์', 'ผจญ', 'ระทึกขวัญ',
+    'ลึกลับ', 'สงคราม', 'สยองขวัญ', 'สารคดี', 'หนังชีวิต', 'หนังรักโรแมนติก', 'อาชญากรรม', 'เพลง', 'แอนนิเมชั่น'];
+  const GENRE_LABELS = {
+    'กีฬา': 'กีฬา (Sport)', 'ครอบครัว': 'ครอบครัว (Family)', 'จินตนาการ': 'จินตนาการ (Fantasy)', 'ดนตรี': 'ดนตรี (Music)',
+    'ตลก': 'ตลก (Comedy)', 'นิยายวิทยาศาสตร์': 'ไซไฟ (Sci-Fi)', 'บู๊': 'บู๊ (Action)', 'ประวัติศาสตร์': 'ประวัติศาสตร์ (History)',
+    'ผจญ': 'ผจญภัย (Adventure)', 'ระทึกขวัญ': 'ระทึกขวัญ (Thriller)', 'ลึกลับ': 'ลึกลับ (Mystery)', 'สงคราม': 'สงคราม (War)',
+    'สยองขวัญ': 'สยองขวัญ (Horror)', 'สารคดี': 'สารคดี (Documentary)', 'หนังชีวิต': 'หนังชีวิต (Drama)',
+    'หนังรักโรแมนติก': 'รักโรแมนติก (Romance)', 'อาชญากรรม': 'อาชญากรรม (Crime)', 'เพลง': 'เพลง (Song)', 'แอนนิเมชั่น': 'แอนนิเมชั่น (Animation)',
+  };
+  const FILTERS = [
+    { key: 'genre', label: 'หมวดหมู่', type: 'select', default: '',
+      values: [{ value: '', label: 'ทั้งหมด' }, ...GENRES.map((g) => ({ value: g, label: GENRE_LABELS[g] || g }))] },
+  ];
+
+  /** Path segments of WordPress posts are stored percent-encoded; keep one canonical form. */
+  const canon = (seg) => {
+    let s = String(seg || '');
+    try { s = decodeURIComponent(s); } catch (_) { /* keep as is */ }
+    s = s.replace(/\/+$/, '');
+    if (!s || s.includes('/')) return '';
+    return encodeURIComponent(s);
+  };
+  const segOf = (href, kind) => {
+    const raw = String(href || '').replace(/^https?:\/\/(?:www\.)?4hd\.me/i, '');
+    const m = new RegExp('^/' + kind + '/([^/?#]+)/?').exec(raw);
+    return m ? canon(m[1]) : '';
+  };
+  const parseId = (value) => {
+    const m = /^([mt])~([A-Za-z0-9%._-]{1,400})$/.exec(String(value ?? ''));
+    if (!m) throw missing();
+    return { kind: m[1] === 'm' ? 'movies' : 'tvshows', seg: m[2], id: String(value) };
+  };
+  const epOf = (value) => {
+    const m = /^[A-Za-z0-9%._-]{1,400}$/.exec(String(value ?? ''));
+    if (!m) throw missing();
+    return m[0];
+  };
+  const absolute = (value) => {
+    const raw = String(value || '').trim();
+    if (!raw || raw.startsWith('data:')) return '';
+    try { const u = new URL(raw, ORIGIN); u.protocol = 'https:'; return u.href; } catch (_) { return ''; }
+  };
+  const imgOf = (root) => {
+    const img = root && root.querySelector('img');
+    return img ? absolute(img.getAttribute('data-src') || img.getAttribute('data-lazy-src') || img.getAttribute('src')) : '';
+  };
+
+  // Injected into the movie / episode page: load the first real player option, then show only the player iframe, full screen.
+  const PLAYER_SCRIPT = `(function(){
+    var tries = 0;
+    function go(){
+      tries++;
+      var f = document.querySelector('iframe[src*="player-247"]') || document.querySelector('#dooplay_player_response iframe, .dooplay_player iframe');
+      if (!f) {
+        if (tries === 2 || tries === 10) {
+          var o = document.querySelector('li.dooplay_player_option[data-nume]:not([data-nume="trailer"])');
+          if (o) { try { o.click(); } catch (e) {} }
+        }
+        if (tries < 80) setTimeout(go, 500);
+        return;
+      }
+      try {
+        document.documentElement.style.background = '#000';
+        document.body.style.background = '#000';
+        var kids = document.body.children;
+        for (var i = 0; i < kids.length; i++) { if (!kids[i].contains(f)) kids[i].style.display = 'none'; }
+        var p = f.parentElement;
+        while (p && p !== document.body) {
+          p.style.cssText += ';position:static!important;transform:none!important;overflow:visible!important;max-height:none!important;';
+          p = p.parentElement;
+        }
+        f.setAttribute('allowfullscreen', 'true');
+        f.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture');
+        f.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;border:0;z-index:2147483647;background:#000;';
+      } catch (e) {}
+    }
+    go();
+  })();`;
+
+  Park.register({
+    key: 'overmovies', name: '4HD Movies', version: '0.0.1', minAppVersion: '0.13.6',
+    type: 'video', category: 'other', color: '#0EA5E9',
+    description: 'หนังและซีรีส์พากย์ไทย/ซับไทย (4hd.me)',
+    homepage: ORIGIN, language: 'th',
+    domains: ['4hd.me', 'www.4hd.me', 'image.tmdb.org'],
+    linkPatterns: ['https?://(?:www\\.)?4hd\\.me/(?:movies|tvshows)/([^/?#]+)'],
+    imageHeaders: { Referer: ORIGIN + '/' },
+    defaultFeed: 'movies',
+    feeds: [
+      { key: 'movies', label: 'หนัง', options: FILTERS },
+      { key: 'tvshows', label: 'ซีรีส์', options: FILTERS },
+    ],
+    searchFilters: [],
+    searchHint: 'ค้นหาหนังหรือซีรีส์',
+
+    async getHtml(path) {
+      const html = await this.http.text(ORIGIN + path, { timeout: 25000, headers: { Referer: ORIGIN + '/' } });
+      const doc = Park.html.parse(html);
+      if (/Just a moment/i.test(doc.title || '')) throw Park.error('CLOUDFLARE', 'เว็บขอให้ยืนยันตัวตน (Cloudflare)');
+      return doc;
+    },
+
+    hasNext(doc, n) {
+      for (const a of doc.querySelectorAll('a[href*="/page/"]')) {
+        const m = /\/page\/(\d+)/.exec(a.getAttribute('href') || '');
+        if (m && Number(m[1]) > n) return true;
+      }
+      return false;
+    },
+
+    cards(doc) {
+      const items = [];
+      const seen = new Set();
+      for (const art of doc.querySelectorAll('article.item')) {
+        const a = art.querySelector('a[href]');
+        const href = a ? a.getAttribute('href') : '';
+        const seg = segOf(href, 'movies') || segOf(href, 'tvshows');
+        if (!seg) continue;
+        const tv = !!segOf(href, 'tvshows');
+        const id = (tv ? 't~' : 'm~') + seg;
+        if (seen.has(id)) continue;
+        const title = text(art.querySelector('.title') || art.querySelector('h3') || a);
+        if (!title) continue;
+        seen.add(id);
+        const year = text(art.querySelector('.data span'));
+        items.push({ id, title, cover: imgOf(art), mediaKind: 'video', language: 'th', subtitle: year || undefined, badge: tv ? 'ซีรีส์' : undefined });
+      }
+      return items;
+    },
+
+    async feed(key, { page: p = 1, options } = {}) {
+      const n = page(p);
+      const o = options || {};
+      const genre = GENRES.includes(o.genre) ? o.genre : '';
+      const base = genre ? `/genre/${encodeURIComponent(genre)}/` : key === 'tvshows' ? '/tvshows/' : '/movies/';
+      let doc;
+      try {
+        doc = await this.getHtml(n > 1 ? `${base}page/${n}/` : base);
+      } catch (e) {
+        if (n > 1 && e && e.code === 'NOT_FOUND') return { items: [], page: n, hasNext: false };
+        throw e;
+      }
+      let items = this.cards(doc);
+      if (genre) {
+        // A genre page mixes films and series: keep the tab the user is on.
+        const want = key === 'tvshows' ? 't~' : 'm~';
+        items = items.filter((x) => x.id.startsWith(want));
+      }
+      return { items, page: n, hasNext: this.hasNext(doc, n) };
+    },
+
+    async search({ keyword = '', page: p = 1 } = {}) {
+      const q = String(keyword).trim();
+      const n = page(p);
+      if (!q) return this.feed('movies', { page: n });
+      let doc;
+      try {
+        doc = await this.getHtml(`${n > 1 ? `/page/${n}/` : '/'}?s=${encodeURIComponent(q)}`);
+      } catch (e) {
+        if (n > 1 && e && e.code === 'NOT_FOUND') return { items: [], page: n, hasNext: false };
+        throw e;
+      }
+      const items = [];
+      const seen = new Set();
+      for (const r of doc.querySelectorAll('.result-item')) {
+        const a = r.querySelector('.title a') || r.querySelector('a[href]');
+        const href = a ? a.getAttribute('href') : '';
+        const seg = segOf(href, 'movies') || segOf(href, 'tvshows');
+        if (!seg) continue;
+        const tv = !!segOf(href, 'tvshows');
+        const id = (tv ? 't~' : 'm~') + seg;
+        const title = text(r.querySelector('.title') || a);
+        if (!title || seen.has(id)) continue;
+        seen.add(id);
+        items.push({ id, title, cover: imgOf(r), mediaKind: 'video', language: 'th', badge: tv ? 'ซีรีส์' : undefined });
+      }
+      return { items, page: n, hasNext: this.hasNext(doc, n) };
+    },
+
+    async detail(value) {
+      const { kind, seg, id } = parseId(value);
+      const doc = await this.getHtml(`/${kind}/${seg}/`);
+      const title = text(doc.querySelector('h1'));
+      if (!title) throw missing();
+      const og = doc.querySelector('meta[property="og:image"]');
+      const cover = absolute(((og && og.getAttribute('content')) || '').trim()) || imgOf(doc.querySelector('.poster'));
+      const desc = text(doc.querySelector('.wp-content'));
+      const genres = [];
+      for (const a of doc.querySelectorAll('.sgeneros a')) {
+        const name = text(a);
+        if (name && !genres.some((g) => g.name === name)) genres.push({ name });
+      }
+      let chapters = null;
+      if (kind === 'tvshows') {
+        const eps = [];
+        const seen = new Set();
+        for (const li of doc.querySelectorAll('.episodios li')) {
+          const a = li.querySelector('a[href]');
+          const ep = a ? segOf(a.getAttribute('href'), 'episodes') : '';
+          if (!ep || seen.has(ep)) continue;
+          seen.add(ep);
+          const num = text(li.querySelector('.numerando'));
+          const m = /^(\d+)\s*-\s*(\d+)$/.exec(num);
+          const label = text(a);
+          eps.push({ id: ep, title: m ? `ซีซั่น ${m[1]} ตอนที่ ${m[2]}${label && !/^Episode\s*\d+$/i.test(label) ? ' ' + label : ''}` : label || ep });
+        }
+        chapters = eps.length ? eps : null;
+      }
+      return {
+        id, title, cover, url: `${ORIGIN}/${kind}/${seg}/`,
+        description: desc, mediaKind: 'video', language: 'th',
+        tags: genres.length ? [{ namespace: 'genre', label: 'หมวด', tags: genres }] : [],
+        chapters,
+      };
+    },
+
+    async webVideo(value, episodeId) {
+      const { kind, seg } = parseId(value);
+      let url = `${ORIGIN}/${kind}/${seg}/`;
+      if (kind === 'tvshows') {
+        let ep = episodeId && episodeId !== '_' ? epOf(episodeId) : '';
+        if (!ep) {
+          const d = await this.detail(value);
+          ep = d.chapters && d.chapters[0] ? d.chapters[0].id : '';
+        }
+        if (!ep) throw missing();
+        url = `${ORIGIN}/episodes/${ep}/`;
+      }
+      return { url, navigationDomains: ['4hd.me'], frameDomains: ['player-247.com'], script: PLAYER_SCRIPT };
+    },
+  });
+})();

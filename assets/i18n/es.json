@@ -2081,5 +2081,7 @@
   "已找到 {count} 条视频": "Se encontraron {count} vídeos",
   "播放全部": "Reproducir todo",
   "更新列表": "Actualizar lista",
-  "保存失败": "No se pudo guardar"
+  "保存失败": "No se pudo guardar",
+  "电影": "Películas",
+  "动漫": "Anime"
 }

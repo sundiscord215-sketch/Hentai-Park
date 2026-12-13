@@ -16,6 +16,7 @@ class Sections {
     'nekopost',
     'toonz',
     'anifume',
+    'overmovies',
   };
 
   static final current = ValueNotifier<Section>(Section.general);

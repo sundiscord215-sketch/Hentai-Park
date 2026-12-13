@@ -273,6 +273,16 @@
       "description": "อนิเมะซับไทย (anifume.com)"
     },
     {
+      "key": "overmovies",
+      "name": "4HD Movies",
+      "version": "0.0.1",
+      "minAppVersion": "0.13.6",
+      "type": "video",
+      "category": "other",
+      "file": "overmovies.js",
+      "description": "หนังและซีรีส์พากย์ไทย/ซับไทย (4hd.me)"
+    },
+    {
       "key": "toonx",
       "name": "Toonx",
       "version": "0.0.6",

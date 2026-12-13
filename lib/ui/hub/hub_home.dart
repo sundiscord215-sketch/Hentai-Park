@@ -51,6 +51,14 @@ const hubGroups = <HubGroup>[
     section: Section.general,
   ),
   HubGroup(
+    'movie',
+    '电影',
+    Icons.movie_filter_outlined,
+    ['overmovies'],
+    ContentScope.all(),
+    section: Section.general,
+  ),
+  HubGroup(
     'doujin',
     '同人志',
     Icons.menu_book_rounded,
