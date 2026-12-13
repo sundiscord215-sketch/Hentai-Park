@@ -60,7 +60,7 @@ const frameUiScript = r'''
           document.body.appendChild(el);
         }
         var lines = [], me = { h: location.host, vn: document.getElementsByTagName('video').length };
-        for (var k in dbgMap) { var x = dbgMap[k]; lines.push(x.h.replace(/^www\./, '').slice(0, 22) + ' v' + x.vn + ' s' + x.s + ' r' + x.rs + ' jw' + x.jw + ' w' + x.w + ' b' + x.b + ' c' + x.c + (x.cv ? ' cv' + x.cv : '')); }
+        for (var k in dbgMap) { var x = dbgMap[k]; lines.push(x.h.replace(/^www\./, '').slice(0, 22) + ' v' + x.vn + ' s' + x.s + ' r' + x.rs + ' jw' + x.jw + ' w' + x.w + ' b' + x.b + ' c' + x.c + (x.cv ? ' cv' + x.cv : '') + (x.x ? ' ' + x.x : '')); }
         el.textContent = lines.slice(0, 5).join('\n');
       } catch (e) {}
     }, 1000);
@@ -88,7 +88,7 @@ const frameUiScript = r'''
     for (var i = 0; i < sels.length; i++) {
       var el = null;
       try { el = document.querySelector(sels[i]); } catch (e) {}
-      if (el) { try { el.click(); } catch (e) {} break; }
+      if (el) { try { el.click(); } catch (e) {} try { fire(el); } catch (e) {} break; }
     }
     if (ui.layer) {
       var pe = ui.layer.style.pointerEvents;
@@ -189,6 +189,15 @@ const frameUiScript = r'''
     }
     return false;
   }
+  function dx(){
+    try {
+      var st = '';
+      try { st = window.jwplayer && window.jwplayer().getState ? window.jwplayer().getState() : '-'; } catch (e) { st = 'err'; }
+      var ic = document.querySelector('.jw-icon-display,.jw-display-icon-container') ? 1 : 0;
+      var v = video();
+      return 'st:' + st + ' ic' + ic + ' at' + autoTry + (userPaused ? ' up' : '') + (v ? ' p' + (v.paused ? 1 : 0) + ' m' + (v.muted ? 1 : 0) : '');
+    } catch (e) { return ''; }
+  }
   function tick(){
     try {
       tickN++;
@@ -197,7 +206,7 @@ const frameUiScript = r'''
       var child = bigChild();
       var vis = !!v && v.offsetWidth >= window.innerWidth * 0.6;
       var candidate = !child && bigEnough() && (vis || jw);
-      if (tickN % 4 === 1) emit('dbg', { h: location.host, vn: document.getElementsByTagName('video').length, s: v && (v.currentSrc || v.src) ? 1 : 0, rs: v ? v.readyState : -1, jw: jw ? 1 : 0, w: window.innerWidth, b: built ? 1 : 0, c: child ? 1 : 0, cv: coverCode });
+      if (tickN % 4 === 1) emit('dbg', { h: location.host, vn: document.getElementsByTagName('video').length, s: v && (v.currentSrc || v.src) ? 1 : 0, rs: v ? v.readyState : -1, jw: jw ? 1 : 0, w: window.innerWidth, b: built ? 1 : 0, c: child ? 1 : 0, cv: coverCode, x: dx() });
       if (built && !candidate) {
         try { ui.layer.remove(); } catch (e) {}
         built = false; ui = {};
