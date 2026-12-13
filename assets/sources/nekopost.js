@@ -144,16 +144,17 @@
     ['yaoi', 'Yaoi (วาย)'], ['yuri', 'Yuri'],
   ];
   const TYPES = [
+    { value: 'all', label: 'ทั้งหมด' },
     { value: 'm', label: 'มังงะ' },
     { value: 'c', label: 'คอมมิค / เว็บตูน' },
   ];
   const FILTERS = [
-    { key: 'type', label: 'ประเภท', type: 'select', default: 'm', values: TYPES },
+    { key: 'type', label: 'ประเภท', type: 'select', default: 'all', values: TYPES },
     { key: 'genre', label: 'แท็ก / หมวดหมู่', type: 'multi', values: GENRES.map(([value, label]) => ({ value, label })) },
   ];
   const pick = (opts) => {
     const o = opts || {};
-    const type = TYPES.some((t) => t.value === o.type) ? o.type : 'm';
+    const type = TYPES.some((t) => t.value === o.type) ? o.type : 'all';
     const known = new Set(GENRES.map((g) => g[0]));
     const genre = (Array.isArray(o.genre) ? o.genre : o.genre ? [o.genre] : []).map(String).filter((g) => known.has(g));
     return { type, genre };
@@ -162,7 +163,7 @@
   const headers = { Referer: ORIGIN + '/', Origin: ORIGIN };
 
   Park.register({
-    key: 'nekopost', name: 'Nekopost', version: '0.0.2', minAppVersion: '0.9.2',
+    key: 'nekopost', name: 'Nekopost', version: '0.0.3', minAppVersion: '0.9.2',
     type: 'comic', category: 'other', color: '#F59E0B',
     description: 'มังงะแปลไทย (nekopost.net)',
     homepage: ORIGIN, language: 'th',
@@ -184,39 +185,63 @@
       return res;
     },
 
+    /** Takes turns between the lists so manga and comics both show up on one page. */
+    mix(lists) {
+      const out = [];
+      const seen = new Set();
+      for (let i = 0; i < SIZE; i++) {
+        for (const l of lists) {
+          const it = l[i];
+          if (it && !seen.has(it.id)) { seen.add(it.id); out.push(it); }
+        }
+      }
+      return out;
+    },
+
     async feed(key, { page: p = 1, options } = {}) {
       const n = page(p);
       if (key === 'random' || key === 'browse') {
         return this.search({ keyword: '', page: n, filters: options, order: 'random' });
       }
-      const res = await this.post('/api/project/latest', { type: 'm', paging: { pageNo: n, pageSize: SIZE } });
-      const rows = (res.json() || {}).listChapter || [];
-      const seen = new Set();
-      const items = [];
-      for (const r of rows) {
-        const id = String(r.pid ?? '');
-        if (!/^\d+$/.test(id) || seen.has(id)) continue;
-        seen.add(id);
-        items.push({ id, title: String(r.projectName || id), cover: cover(id, r.cover), mediaKind: 'comic', language: 'thai' });
+      const types = pick(options).type === 'all' ? ['m', 'c'] : [pick(options).type];
+      const lists = [];
+      let more = false;
+      for (const type of types) {
+        const res = await this.post('/api/project/latest', { type, paging: { pageNo: n, pageSize: SIZE } });
+        const rows = (res.json() || {}).listChapter || [];
+        if (rows.length >= SIZE) more = true;
+        const seen = new Set();
+        lists.push(rows.flatMap((r) => {
+          const id = String(r.pid ?? '');
+          if (!/^\d+$/.test(id) || seen.has(id)) return [];
+          seen.add(id);
+          return [{ id, title: String(r.projectName || id), cover: cover(id, r.cover), mediaKind: 'comic', language: 'thai' }];
+        }));
       }
-      return { items, page: n, hasNext: rows.length >= SIZE };
+      return { items: this.mix(lists), page: n, hasNext: more };
     },
 
     async search({ keyword = '', page: p = 1, filters, order = 'update' } = {}) {
       const n = page(p);
       const q = String(keyword).trim();
       const f = pick(filters);
-      if (!q && order !== 'random' && !f.genre.length && f.type === 'm') return this.feed('latest', { page: n });
-      const body = { projectType: f.type, status: 0, paging: { pageNo: n, pageSize: SIZE } };
-      if (f.genre.length) body.genre = f.genre;
-      if (q) body.keyword = q; else body.orderBy = 'random';
-      const res = await this.post('/api/project/search', body);
-      const rows = (res.json() || {}).listProject || [];
-      const items = rows.filter((r) => /^\d+$/.test(String(r.pid ?? ''))).map((r) => ({
-        id: String(r.pid), title: String(r.projectName || r.pid), cover: cover(r.pid),
-        mediaKind: 'comic', language: 'thai',
-      }));
-      return { items, page: n, hasNext: rows.length >= SIZE };
+      if (!q && order !== 'random' && !f.genre.length) return this.feed('latest', { page: n, options: { type: f.type } });
+      const types = f.type === 'all' ? ['m', 'c'] : [f.type];
+      const lists = [];
+      let more = false;
+      for (const type of types) {
+        const body = { projectType: type, status: 0, paging: { pageNo: n, pageSize: SIZE } };
+        if (f.genre.length) body.genre = f.genre;
+        if (q) body.keyword = q; else body.orderBy = 'random';
+        const res = await this.post('/api/project/search', body);
+        const rows = (res.json() || {}).listProject || [];
+        if (rows.length >= SIZE) more = true;
+        lists.push(rows.filter((r) => /^\d+$/.test(String(r.pid ?? ''))).map((r) => ({
+          id: String(r.pid), title: String(r.projectName || r.pid), cover: cover(r.pid),
+          mediaKind: 'comic', language: 'thai',
+        })));
+      }
+      return { items: this.mix(lists), page: n, hasNext: more };
     },
 
     async detail(value) {
@@ -240,7 +265,7 @@
         if (name && !people.some((t) => t.name === name)) people.push({ name: String(name) });
       }
       return {
-        id, title: String(proj.projectName), url: `${ORIGIN}/manga/${id}`,
+        id, title: String(proj.projectName), url: `${ORIGIN}/${proj.projectType === 'c' ? 'comic' : 'manga'}/${id}`,
         cover: cover(id), mediaKind: 'comic', language: 'thai',
         description: String(proj.info || '').trim(),
         tags: [

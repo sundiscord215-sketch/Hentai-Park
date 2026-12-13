@@ -55,11 +55,12 @@
   const q = (v) => encodeURIComponent(v);
 
   Park.register({
-    key: 'mangadex', name: 'MangaDex', version: '0.0.1', minAppVersion: '0.9.2',
+    key: 'mangadex', name: 'MangaDex', version: '0.0.2', minAppVersion: '0.9.2',
     type: 'comic', category: 'other', color: '#FF6740',
     description: 'มังงะหลายภาษา (mangadex.org)',
     homepage: HOME, language: 'en',
     domains: ['mangadex.org'],
+    network: { mode: 'browser', origin: 'https://mangadex.org', vpnHint: true },
     linkPatterns: ['https?://(?:www\\.)?mangadex\\.org/title/([0-9a-f-]{36})'],
     defaultFeed: 'popular',
     feeds: [

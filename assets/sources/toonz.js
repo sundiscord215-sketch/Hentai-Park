@@ -25,7 +25,7 @@
   };
 
   Park.register({
-    key: 'toonz', name: 'Toonz', version: '0.0.1', minAppVersion: '0.9.2',
+    key: 'toonz', name: 'Toonz', version: '0.0.2', minAppVersion: '0.9.2',
     type: 'comic', category: 'other', color: '#8B5CF6',
     description: 'Manhwa / Manga ภาษาอังกฤษ (toonz.to)',
     homepage: ORIGIN, language: 'en',
@@ -48,11 +48,43 @@
       return { html, doc };
     },
 
+    /** Covers the site lists in the page's structured data, keyed by link name and by title. */
+    listedCovers(doc) {
+      const bySlug = new Map();
+      const byName = new Map();
+      for (const node of doc.querySelectorAll('script[type="application/ld+json"]')) {
+        let data;
+        try { data = JSON.parse(node.textContent || ''); } catch (_) { continue; }
+        const stack = [data];
+        while (stack.length) {
+          const v = stack.pop();
+          if (Array.isArray(v)) { stack.push(...v); continue; }
+          if (!v || typeof v !== 'object') continue;
+          if (v.image && (v.url || v.name) && typeof v.image === 'string') {
+            const img = absolute(v.image);
+            const m = /\/(?:manga|manhwa)\/([a-z0-9-]+)\/?$/.exec(String(v.url || ''));
+            if (m && img) bySlug.set(m[1], img);
+            if (v.name && img) byName.set(String(v.name).trim().toLowerCase(), img);
+          }
+          for (const k of Object.keys(v)) if (v[k] && typeof v[k] === 'object') stack.push(v[k]);
+        }
+      }
+      return { bySlug, byName };
+    },
+
     async feed(key, { page: p = 1, options } = {}) {
       const n = page(p);
       const type = typeOf(options);
       const seg = { popular: 'most-popular', trending: 'trending', top: 'top-rated', favorited: 'most-favorited' }[key] || 'most-popular';
-      const { doc } = await this.getHtml(`/${type}/${seg}?page=${n}`);
+      let doc;
+      try {
+        doc = (await this.getHtml(`/${type}/${seg}?page=${n}`)).doc;
+      } catch (e) {
+        // Past the last page the site answers 404: that is the end of the list, not an error.
+        if (n > 1 && e && e.code === 'NOT_FOUND') return { items: [], page: n, hasNext: false };
+        throw e;
+      }
+      const covers = this.listedCovers(doc);
       const byId = new Map();
       for (const a of doc.querySelectorAll('a[href]')) {
         const m = /^\/(manga|manhwa)\/([a-z0-9-]+)\/?$/.exec(a.getAttribute('href') || '');
@@ -65,10 +97,14 @@
         if (t && !entry.title) entry.title = t;
         byId.set(id, entry);
       }
-      const items = [...byId.values()].filter((x) => x.title).map((x) => ({
-        ...x,
-        cover: x.cover || absolute(`/uploads/covers/${x.id.split('~')[1]}_thumb.webp`),
-      }));
+      const items = [...byId.values()].filter((x) => x.title).map((x) => {
+        const slug = x.id.split('~')[1];
+        // Links may end in a short random code that the cover file name leaves out.
+        const base = slug.replace(/-[a-z0-9]{5}$/, '');
+        const cover = x.cover || covers.bySlug.get(slug) || covers.bySlug.get(base)
+          || covers.byName.get(x.title.toLowerCase()) || absolute(`/uploads/covers/${base}_thumb.webp`);
+        return { ...x, cover };
+      });
       return { items, page: n, hasNext: items.length >= 20 };
     },
 
@@ -119,7 +155,7 @@
         .reverse();
       return {
         id: `${type}~${slug}`, title, url: `${ORIGIN}/${type}/${slug}`,
-        cover: absolute(og ? og.getAttribute('content') : `/uploads/covers/${slug}.webp`),
+        cover: absolute(og ? og.getAttribute('content') : `/uploads/covers/${slug.replace(/-[a-z0-9]{5}$/, '')}.webp`),
         mediaKind: 'comic', language: 'en',
         description: String(meta ? meta.getAttribute('content') || '' : '').trim(),
         tags: [
@@ -130,14 +166,39 @@
       };
     },
 
+    async exists(url) {
+      try {
+        const res = await this.http.request({ url, method: 'HEAD', timeout: 15000, headers: { Referer: ORIGIN + '/' } });
+        return res.status === 200;
+      } catch (_) { return false; }
+    },
+
+    /** The page count in the chapter list is often wrong, so find the last real page file. */
     async chapter(workId, chapterId) {
       const m = /^(\d{1,10})\.(\d{1,12})\.(\d{1,4})$/.exec(String(chapterId ?? ''));
       if (!m) throw missing();
-      const count = Number(m[3]);
-      const pages = [];
-      for (let i = 1; i <= count; i++) {
-        pages.push({ url: `${ORIGIN}/uploads/chapters/${m[1]}/${m[2]}/${String(i).padStart(3, '0')}.webp`, headers: { Referer: ORIGIN + '/' } });
+      const dir = `${ORIGIN}/uploads/chapters/${m[1]}/${m[2]}/`;
+      const name = (i, ext) => String(i).padStart(3, '0') + '.' + ext;
+      let ext = '';
+      for (const e of ['webp', 'jpg', 'png']) {
+        if (await this.exists(dir + name(1, e))) { ext = e; break; }
       }
+      if (!ext) throw missing();
+      const hint = Math.max(1, Number(m[3]));
+      let last;
+      if (await this.exists(dir + name(hint, ext)) && !(await this.exists(dir + name(hint + 1, ext)))) {
+        last = hint;
+      } else {
+        let lo = 1, hi = 2;
+        while (hi < 2000 && await this.exists(dir + name(hi, ext))) { lo = hi; hi *= 2; }
+        while (lo < hi - 1) {
+          const mid = (lo + hi) >> 1;
+          if (await this.exists(dir + name(mid, ext))) lo = mid; else hi = mid;
+        }
+        last = lo;
+      }
+      const pages = [];
+      for (let i = 1; i <= last; i++) pages.push({ url: dir + name(i, ext), headers: { Referer: ORIGIN + '/' } });
       if (!pages.length) throw bad();
       return { pages };
     },
