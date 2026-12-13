@@ -29,9 +29,15 @@
   const RESERVED = new Set(['top-rated', 'most-popular', 'trending', 'most-favorited', 'browse']);
   const ZSORTS = [{ value: 'popular', label: 'Popular' }, { value: 'latest', label: 'Latest' }, { value: 'rating', label: 'Top rated' }, { value: 'new', label: 'New' }];
   const ZTYPES = [{ value: '', label: 'All' }, { value: 'manga', label: 'Manga' }, { value: 'manhwa', label: 'Manhwa' }, { value: 'manhua', label: 'Manhua' }];
+  const ZGENRES = ['action', 'adventure', 'comedy', 'drama', 'fantasy', 'harem', 'horror', 'isekai', 'mystery', 'romance', 'sci-fi',
+    'school-life', 'seinen', 'shoujo', 'shounen', 'slice-of-life', 'supernatural', 'martial-arts', 'regression', 'system', 'hunters',
+    'cultivation', 'dungeons', 'historical', 'psychological', 'tragedy', 'sports', 'josei', 'gender-bender', 'ecchi', 'full-color',
+    'webtoon', 'reincarnation', 'mature', 'smut', 'hentai'];
   const ZFILTERS = [
     { key: 'sort', label: 'เรียงตาม', type: 'select', default: 'popular', values: ZSORTS },
     { key: 'type', label: 'ประเภท', type: 'select', default: '', values: ZTYPES },
+    { key: 'genre', label: 'แท็ก (รวมกับ Adult)', type: 'multi',
+      values: ZGENRES.map((g) => ({ value: g, label: label(g) })) },
   ];
   /** Works listed on toonz.to carry ids like z~manhwa~slug; Toonx's own are plain slugs. */
   const parseId = (value) => {
@@ -48,7 +54,7 @@
   };
 
   Park.register({
-    key: 'toonx', name: 'Toonx', version: '0.0.4', minAppVersion: '0.9.2',
+    key: 'toonx', name: 'Toonx', version: '0.0.5', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#EF4444',
     description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (toonx.to + Adult ของ toonz.to)',
     homepage: ORIGIN, language: 'en',
@@ -132,8 +138,31 @@
       return items;
     },
 
+    /** toonz.to browse pages take genres=a,b (all must match), so adult + tags works there. */
+    async feedZB(f, n, genres) {
+      const types = f.type ? [f.type] : ['manhwa', 'manga'];
+      const sort = f.sort === 'latest' ? 'latest' : 'popular';
+      const lists = [];
+      for (const t of types) {
+        try {
+          const doc = (await this.getHtml(`/${t}/browse?genres=${['adult', ...genres].join(',')}&sort=${sort}&page=${n}`, ZORIGIN)).doc;
+          lists.push(this.zcards(doc));
+        } catch (e) {
+          if (e && e.code === 'NOT_FOUND') lists.push([]); else throw e;
+        }
+      }
+      const items = [];
+      const seen = new Set();
+      for (let i = 0; lists.some((l) => i < l.length); i++) {
+        for (const l of lists) if (i < l.length && !seen.has(l[i].id)) { seen.add(l[i].id); items.push(l[i]); }
+      }
+      return { items, page: n, hasNext: lists.some((l) => l.length >= 20) };
+    },
+
     async feedZ(options, n) {
       const f = options || {};
+      const genres = (Array.isArray(f.genre) ? f.genre : f.genre ? [f.genre] : []).filter((g) => ZGENRES.includes(g));
+      if (genres.length) return this.feedZB(f, n, genres);
       const sort = ZSORTS.some((x) => x.value === f.sort) ? f.sort : 'popular';
       const type = ZTYPES.some((x) => x.value === f.type) ? f.type : '';
       const q = [];
