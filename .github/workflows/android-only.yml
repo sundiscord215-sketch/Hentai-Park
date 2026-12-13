@@ -21,11 +21,23 @@ jobs:
         with: {channel: stable, flutter-version: '3.47.7', cache: true}
       - run: flutter pub get
       - run: node tools/platform_build.mjs metadata
-      - name: Self-signed key
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           mkdir -p test/signing
-          keytool -genkeypair -keystore "$PWD/test/signing/my.jks" -storepass mypass123 -keypass mypass123 -alias my -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=HentaiPark Custom"
-          printf 'storeFile=%s\nstorePassword=mypass123\nkeyAlias=my\nkeyPassword=mypass123\n' "$PWD/test/signing/my.jks" > android/key.properties
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$PWD/test/signing/my.jks"
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$PWD/test/signing/my.jks" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+            echo "Using the persistent signing key"
+          else
+            echo "::warning::No KEYSTORE_BASE64 secret, using a throwaway key (updates cannot install over the old app)"
+            keytool -genkeypair -keystore "$PWD/test/signing/my.jks" -storepass mypass123 -keypass mypass123 -alias my -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=HentaiPark Custom"
+            printf 'storeFile=%s\nstorePassword=mypass123\nkeyAlias=my\nkeyPassword=mypass123\n' "$PWD/test/signing/my.jks" > android/key.properties
+          fi
       - name: Android build
         run: flutter build apk --release --split-per-abi --target-platform android-arm64
       - uses: actions/upload-artifact@v4

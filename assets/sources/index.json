@@ -243,16 +243,6 @@
       "description": "มังงะ คอมมิค นิยายแปลไทย (nekopost.net)"
     },
     {
-      "key": "mangadex",
-      "name": "MangaDex",
-      "version": "0.0.2",
-      "minAppVersion": "0.9.2",
-      "type": "comic",
-      "category": "other",
-      "file": "mangadex.js",
-      "description": "มังงะหลายภาษา (mangadex.org)"
-    },
-    {
       "key": "toonz",
       "name": "Toonz",
       "version": "0.0.4",
