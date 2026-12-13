@@ -138,37 +138,68 @@
 
   const GENRES = [
     ['action', 'Action'], ['adventure', 'Adventure'], ['comedy', 'Comedy'], ['drama', 'Drama'],
-    ['fantasy', 'Fantasy'], ['harem', 'Harem'], ['horror', 'Horror'], ['isekai', 'Isekai'],
-    ['mystery', 'Mystery'], ['romance', 'Romance'], ['sci_fi', 'Sci-Fi'], ['school_life', 'School Life'],
+    ['fantasy', 'Fantasy'], ['gender_blender', 'Gender Bender'], ['gourmet', 'Gourmet'], ['harem', 'Harem'],
+    ['horror', 'Horror'], ['isekai', 'Isekai'], ['mystery', 'Mystery'], ['reincarnate', 'Reincarnate'],
+    ['romance', 'Romance'], ['sci_fi', 'Sci-Fi'], ['school_life', 'School Life'], ['second_life', 'Second Life'],
     ['seinen', 'Seinen'], ['shoujo', 'Shoujo'], ['shounen', 'Shounen'], ['slice_of_life', 'Slice of Life'],
-    ['yaoi', 'Yaoi (วาย)'], ['yuri', 'Yuri'],
+    ['sport', 'Sport'], ['trap', 'Trap'], ['yaoi', 'Yaoi (วาย)'], ['yuri', 'Yuri'],
   ];
   const TYPES = [
     { value: 'all', label: 'ทั้งหมด' },
     { value: 'm', label: 'มังงะ' },
     { value: 'c', label: 'คอมมิค / เว็บตูน' },
+    { value: 'n', label: 'นิยาย' },
+    { value: 'f', label: 'นิยายต้นฉบับ' },
+  ];
+  const STATUSES = [
+    { value: '0', label: 'ทั้งหมด' }, { value: '1', label: 'กำลังออก' }, { value: '2', label: 'จบแล้ว' },
+  ];
+  const SPECIAL = [
+    { value: 'm', label: 'Mature' }, { value: 'i', label: 'Intense' }, { value: 'v', label: 'Violent' },
+    { value: 'g', label: 'Glue' }, { value: 'r', label: 'Religion' },
+  ];
+  const AIS = [
+    { value: '', label: 'ทั้งหมด' }, { value: 'ai', label: 'ใช้ AI' }, { value: 'non_ai', label: 'ยังไม่มีผลตรวจ' },
+  ];
+  const ORDERS = [
+    { value: 'updateDate', label: 'อัปเดตล่าสุด' }, { value: 'createDesc', label: 'มาใหม่' }, { value: 'random', label: 'สุ่ม' },
   ];
   const FILTERS = [
     { key: 'type', label: 'ประเภท', type: 'select', default: 'all', values: TYPES },
+    { key: 'status', label: 'สถานะ', type: 'select', default: '0', values: STATUSES },
+    { key: 'order', label: 'เรียงตาม', type: 'select', default: 'updateDate', values: ORDERS },
+    { key: 'ai', label: 'ผลตรวจ AI', type: 'select', default: '', values: AIS },
+    { key: 'special', label: 'แท็กเนื้อหา', type: 'multi', values: SPECIAL },
     { key: 'genre', label: 'แท็ก / หมวดหมู่', type: 'multi', values: GENRES.map(([value, label]) => ({ value, label })) },
   ];
+  const oneOf = (list, v, d) => (list.some((x) => x.value === String(v ?? '')) ? String(v) : d);
+  const many = (list, v) => {
+    const known = new Set(list.map((x) => x.value));
+    return (Array.isArray(v) ? v : v ? [v] : []).map(String).filter((g) => known.has(g));
+  };
   const pick = (opts) => {
     const o = opts || {};
-    const type = TYPES.some((t) => t.value === o.type) ? o.type : 'all';
-    const known = new Set(GENRES.map((g) => g[0]));
-    const genre = (Array.isArray(o.genre) ? o.genre : o.genre ? [o.genre] : []).map(String).filter((g) => known.has(g));
-    return { type, genre };
+    return {
+      type: oneOf(TYPES, o.type, 'all'),
+      status: Number(oneOf(STATUSES, o.status, '0')),
+      order: oneOf(ORDERS, o.order, 'updateDate'),
+      ai: oneOf(AIS, o.ai, ''),
+      special: many(SPECIAL, o.special),
+      genre: many(GENRES.map(([value]) => ({ value })), o.genre),
+    };
   };
+  const isNovelType = (t) => t === 'n' || t === 'f';
+  const kindOf = (t) => (isNovelType(t) ? 'novel' : 'comic');
   const cover = (pid, file) => `${IMG}${pid}/${file || pid + '_cover.jpg'}`;
   const headers = { Referer: ORIGIN + '/', Origin: ORIGIN };
 
   Park.register({
-    key: 'nekopost', name: 'Nekopost', version: '0.0.3', minAppVersion: '0.9.2',
+    key: 'nekopost', name: 'Nekopost', version: '0.0.4', minAppVersion: '0.9.2',
     type: 'comic', category: 'other', color: '#F59E0B',
-    description: 'มังงะแปลไทย (nekopost.net)',
+    description: 'มังงะ คอมมิค นิยายแปลไทย (nekopost.net)',
     homepage: ORIGIN, language: 'th',
     domains: ['nekopost.net', 'www.nekopost.net', 'osemocphoto.com', 'www.osemocphoto.com', 'fs.osemocphoto.com'],
-    linkPatterns: ['https?://(?:www\\.)?nekopost\\.net/manga/(\\d+)'],
+    linkPatterns: ['https?://(?:www\\.)?nekopost\\.net/(?:manga|comic|novel)/(\\d+)'],
     imageHeaders: { Referer: ORIGIN + '/' },
     defaultFeed: 'latest',
     feeds: [
@@ -185,63 +216,35 @@
       return res;
     },
 
-    /** Takes turns between the lists so manga and comics both show up on one page. */
-    mix(lists) {
-      const out = [];
-      const seen = new Set();
-      for (let i = 0; i < SIZE; i++) {
-        for (const l of lists) {
-          const it = l[i];
-          if (it && !seen.has(it.id)) { seen.add(it.id); out.push(it); }
-        }
-      }
-      return out;
-    },
-
     async feed(key, { page: p = 1, options } = {}) {
-      const n = page(p);
-      if (key === 'random' || key === 'browse') {
-        return this.search({ keyword: '', page: n, filters: options, order: 'random' });
-      }
-      const types = pick(options).type === 'all' ? ['m', 'c'] : [pick(options).type];
-      const lists = [];
-      let more = false;
-      for (const type of types) {
-        const res = await this.post('/api/project/latest', { type, paging: { pageNo: n, pageSize: SIZE } });
-        const rows = (res.json() || {}).listChapter || [];
-        if (rows.length >= SIZE) more = true;
-        const seen = new Set();
-        lists.push(rows.flatMap((r) => {
-          const id = String(r.pid ?? '');
-          if (!/^\d+$/.test(id) || seen.has(id)) return [];
-          seen.add(id);
-          return [{ id, title: String(r.projectName || id), cover: cover(id, r.cover), mediaKind: 'comic', language: 'thai' }];
-        }));
-      }
-      return { items: this.mix(lists), page: n, hasNext: more };
+      const f = pick(options);
+      if (key === 'random') f.order = 'random';
+      return this.search({ keyword: '', page: p, filters: f, order: f.order });
     },
 
-    async search({ keyword = '', page: p = 1, filters, order = 'update' } = {}) {
+    async search({ keyword = '', page: p = 1, filters, order } = {}) {
       const n = page(p);
-      const q = String(keyword).trim();
       const f = pick(filters);
-      if (!q && order !== 'random' && !f.genre.length) return this.feed('latest', { page: n, options: { type: f.type } });
-      const types = f.type === 'all' ? ['m', 'c'] : [f.type];
-      const lists = [];
-      let more = false;
-      for (const type of types) {
-        const body = { projectType: type, status: 0, paging: { pageNo: n, pageSize: SIZE } };
-        if (f.genre.length) body.genre = f.genre;
-        if (q) body.keyword = q; else body.orderBy = 'random';
-        const res = await this.post('/api/project/search', body);
-        const rows = (res.json() || {}).listProject || [];
-        if (rows.length >= SIZE) more = true;
-        lists.push(rows.filter((r) => /^\d+$/.test(String(r.pid ?? ''))).map((r) => ({
-          id: String(r.pid), title: String(r.projectName || r.pid), cover: cover(r.pid),
-          mediaKind: 'comic', language: 'thai',
-        })));
+      const body = {
+        keyword: String(keyword).trim(), genre: f.genre, projectType: f.type === 'all' ? '' : f.type,
+        status: f.status, specialType: f.special, orderBy: order || f.order, aiFlag: f.ai, aiLevel: [],
+        paging: { pageNo: n, pageSize: SIZE },
+      };
+      const res = await this.post('/api/project/search', body);
+      const rows = (res.json() || {}).listProject || [];
+      const seen = new Set();
+      const items = [];
+      for (const r of rows) {
+        const id = String(r.pid ?? '');
+        if (!/^\d+$/.test(id) || seen.has(id)) continue;
+        seen.add(id);
+        const kind = kindOf(r.projectType);
+        items.push({
+          id, title: String(r.projectName || id), cover: kind === 'novel' ? '' : cover(id),
+          mediaKind: kind, language: 'thai',
+        });
       }
-      return { items: this.mix(lists), page: n, hasNext: more };
+      return { items, page: n, hasNext: rows.length >= SIZE };
     },
 
     async detail(value) {
@@ -265,8 +268,8 @@
         if (name && !people.some((t) => t.name === name)) people.push({ name: String(name) });
       }
       return {
-        id, title: String(proj.projectName), url: `${ORIGIN}/${proj.projectType === 'c' ? 'comic' : 'manga'}/${id}`,
-        cover: cover(id), mediaKind: 'comic', language: 'thai',
+        id, title: String(proj.projectName), url: `${ORIGIN}/${{ c: 'comic', n: 'novel', f: 'novel' }[proj.projectType] || 'manga'}/${id}`,
+        cover: isNovelType(proj.projectType) ? '' : cover(id), mediaKind: kindOf(proj.projectType), language: 'thai',
         description: String(proj.info || '').trim(),
         tags: [
           ...(people.length ? [{ namespace: 'author', label: 'ผู้แต่ง', tags: people }] : []),
@@ -276,14 +279,32 @@
       };
     },
 
-    async chapter(workId, chapterId) {
+    async cinfo(workId, chapterId) {
       const pid = num(workId), cid = num(chapterId);
       const res = await this.http.request({
         url: ORIGIN + '/api/handler/cinfo', method: 'POST', json: { p: Number(pid), c: Number(cid) }, headers, timeout: 20000,
       });
       if (!res.ok) throw bad();
-      let data;
-      try { data = JSON.parse(decryptSalted(String(res.body || '').trim(), PASS)); } catch (_) { throw bad(); }
+      try { return { pid, cid, data: JSON.parse(decryptSalted(String(res.body || '').trim(), PASS)) }; } catch (_) { throw bad(); }
+    },
+
+    async textChapter(workId, chapterId) {
+      const { data } = await this.cinfo(workId, chapterId);
+      const html = String(data.novelContent || '');
+      if (!html.trim()) throw bad();
+      const paragraphs = html
+        .replace(/<\s*br\s*\/?>/gi, '\n')
+        .split(/<\/(?:p|div|h[1-6]|li|blockquote)>/i)
+        .flatMap((part) => Park.html.unescape(part.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ')).split(/\n+/))
+        .map((t) => t.replace(/[\u00a0\u200b]/g, ' ').trim())
+        .filter(Boolean);
+      if (!paragraphs.length) throw bad();
+      const no = String(data.chapterNo ?? '').trim();
+      return { title: String(data.chapterName || (no ? `ตอนที่ ${no}` : '')), paragraphs };
+    },
+
+    async chapter(workId, chapterId) {
+      const { pid, cid, data } = await this.cinfo(workId, chapterId);
       const items = Array.isArray(data.pageItem) ? data.pageItem.slice() : [];
       if (!items.length) throw bad();
       items.sort((a, b) => Number(a.pageNo) - Number(b.pageNo));

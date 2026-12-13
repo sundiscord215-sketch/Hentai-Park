@@ -10,7 +10,17 @@
   const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
   const page = (v) => Math.max(1, Math.floor(Number(v) || 1));
   const TYPES = [{ value: 'manhwa', label: 'Manhwa (เกาหลี)' }, { value: 'manga', label: 'Manga (ญี่ปุ่น)' }];
-  const FILTERS = [{ key: 'type', label: 'ประเภท', type: 'select', default: 'manhwa', values: TYPES }];
+  const GENRES = ['action', 'adventure', 'comedy', 'drama', 'fantasy', 'harem', 'horror', 'isekai', 'mystery', 'romance', 'sci-fi',
+    'school-life', 'seinen', 'shoujo', 'shounen', 'slice-of-life', 'supernatural', 'martial-arts', 'regression', 'system', 'hunters',
+    'cultivation', 'dungeons', 'historical', 'psychological', 'tragedy', 'sports', 'josei', 'gender-bender', 'ecchi', 'full-color',
+    'webtoon', 'reincarnation', 'mature', 'smut', 'hentai', 'adult'];
+  const label = (slug) => slug.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const FILTERS = [
+    { key: 'type', label: 'ประเภท', type: 'select', default: 'manhwa', values: TYPES },
+    { key: 'genre', label: 'หมวดหมู่ (เลือกแล้วจะไม่แยกประเภท)', type: 'select', default: '',
+      values: [{ value: '', label: 'ทั้งหมด' }, ...GENRES.map((g) => ({ value: g, label: label(g) }))] },
+  ];
+  const genreOf = (o) => (o && GENRES.includes(o.genre) ? o.genre : '');
   const typeOf = (o) => (o && o.type === 'manga' ? 'manga' : 'manhwa');
   const RESERVED = new Set(['top-rated', 'most-popular', 'trending', 'most-favorited', 'browse']);
   const absolute = (value) => {
@@ -25,7 +35,7 @@
   };
 
   Park.register({
-    key: 'toonz', name: 'Toonz', version: '0.0.2', minAppVersion: '0.9.2',
+    key: 'toonz', name: 'Toonz', version: '0.0.3', minAppVersion: '0.9.2',
     type: 'comic', category: 'other', color: '#8B5CF6',
     description: 'Manhwa / Manga ภาษาอังกฤษ (toonz.to)',
     homepage: ORIGIN, language: 'en',
@@ -76,9 +86,10 @@
       const n = page(p);
       const type = typeOf(options);
       const seg = { popular: 'most-popular', trending: 'trending', top: 'top-rated', favorited: 'most-favorited' }[key] || 'most-popular';
+      const genre = genreOf(options);
       let doc;
       try {
-        doc = (await this.getHtml(`/${type}/${seg}?page=${n}`)).doc;
+        doc = (await this.getHtml(genre ? `/genre/${genre}?page=${n}` : `/${type}/${seg}?page=${n}`)).doc;
       } catch (e) {
         // Past the last page the site answers 404: that is the end of the list, not an error.
         if (n > 1 && e && e.code === 'NOT_FOUND') return { items: [], page: n, hasNext: false };
@@ -135,7 +146,7 @@
       const meta = doc.querySelector('meta[name="description"]');
       const og = doc.querySelector('meta[property="og:image"]');
       const genres = [];
-      for (const a of doc.querySelectorAll('a[href^="/genres/"]')) {
+      for (const a of doc.querySelectorAll('a[href^="/genre/"]')) {
         const name = text(a);
         if (name && !/^genres?$/i.test(name) && !genres.some((t) => t.name === name)) genres.push({ name });
       }
@@ -144,6 +155,22 @@
         const name = text(a);
         if (name && !authors.some((t) => t.name === name)) authors.push({ name, keyword: name });
       }
+      const themes = [];
+      const aka = [];
+      try {
+        for (const box of doc.querySelectorAll('div[hidden]')) {
+          for (const p of box.querySelectorAll('p')) {
+            const row = p.nextElementSibling;
+            const names = row ? [...row.querySelectorAll('span[title]')].map((e) => text(e)).filter(Boolean) : [];
+            if (names.length) themes.push({ name: text(p), tags: names.map((name) => ({ name })) });
+          }
+          const first = box.firstElementChild;
+          if (first && !box.querySelector('p') && !box.querySelector('span[title]')) {
+            const spans = [...first.children].filter((e) => e.tagName === 'SPAN').map((e) => text(e)).filter(Boolean);
+            if (spans.length > 1 && spans.length === first.children.length && !aka.length) for (const name of spans) aka.push({ name });
+          }
+        }
+      } catch (_) { /* optional extras */ }
       const data = await this.http.json(`${ORIGIN}/api/comics/${comicId}/chapters`, { timeout: 25000, headers: { Referer: ORIGIN + '/' } });
       const rows = Array.isArray(data.chapters) ? data.chapters : [];
       const chapters = rows
@@ -161,6 +188,8 @@
         tags: [
           ...(authors.length ? [{ namespace: 'author', label: 'ผู้แต่ง', tags: authors }] : []),
           ...(genres.length ? [{ namespace: 'genre', label: 'หมวด', tags: genres }] : []),
+          ...themes.map((g) => ({ namespace: 'theme', label: g.name, tags: g.tags })),
+          ...(aka.length ? [{ namespace: 'aka', label: 'ชื่ออื่น', tags: aka }] : []),
         ],
         chapters: chapters.length ? chapters : null,
       };

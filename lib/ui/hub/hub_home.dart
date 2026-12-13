@@ -54,7 +54,7 @@ const hubGroups = <HubGroup>[
     'doujin',
     '同人志',
     Icons.menu_book_rounded,
-    ['doujinlc', 'mikudoujin', 'nekohentai', 'nhentai', 'ehentai'],
+    ['doujinlc', 'mikudoujin', 'nekohentai', 'nhentai', 'ehentai', 'toonx'],
     ContentScope.domain(SourceCategory.doujin),
   ),
   HubGroup(
