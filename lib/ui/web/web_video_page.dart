@@ -29,6 +29,7 @@ import '../../engine/source_manager.dart';
 import '../../library/library.dart';
 import '../../video/playback_release.dart';
 import '../kit/immersive.dart';
+import 'frame_ui_script.dart';
 import '../nav.dart';
 import '../theme.dart';
 import '../video/video_controls.dart';
@@ -993,6 +994,13 @@ class _WebVideoPageState extends State<WebVideoPage>
                     if (Platform.isAndroid)
                       UserScript(
                         source: _pauseHiddenMedia,
+                        injectionTime:
+                            UserScriptInjectionTime.AT_DOCUMENT_START,
+                        forMainFrameOnly: false,
+                      ),
+                    if (policy.frameUi)
+                      UserScript(
+                        source: frameUiScript,
                         injectionTime:
                             UserScriptInjectionTime.AT_DOCUMENT_START,
                         forMainFrameOnly: false,

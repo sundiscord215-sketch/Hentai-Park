@@ -117,7 +117,7 @@
   })();`;
 
   Park.register({
-    key: 'overmovies', name: '4HD Movies', version: '0.1.5', minAppVersion: '0.13.6',
+    key: 'overmovies', name: '4HD Movies', version: '0.1.6', minAppVersion: '0.13.6',
     type: 'video', category: 'other', color: '#0EA5E9',
     description: 'หนังและซีรีส์พากย์ไทย/ซับไทย (4hd.me)',
     homepage: ORIGIN, language: 'th',
@@ -297,7 +297,7 @@
         if (!ep) throw missing();
         url = `${ORIGIN}/episodes/${epOf(ep)}/`;
       }
-      return { url, navigationDomains: ['4hd.me'], frameDomains: ['player-247.com'], lightPage: true, rewritePlayer: 'player-247.com', script: playerScript(server) };
+      return { url, navigationDomains: ['4hd.me'], frameDomains: ['player-247.com'], lightPage: true, rewritePlayer: 'player-247.com', frameUi: true, script: playerScript(server) };
     },
   });
 })();

@@ -14,6 +14,7 @@ class WebPlaybackPolicy {
     this.openFrames = false,
     this.lightPage = false,
     this.rewritePlayer,
+    this.frameUi = false,
   }) : navigationDomains = {registrableDomain(url.host), ...navigationDomains},
        frameDomains = {...frameDomains} {
     if (!safeUri(url) ||
@@ -37,6 +38,7 @@ class WebPlaybackPolicy {
         thirdPartyCookies: json['thirdPartyCookies'] == true,
         openFrames: json['openFrames'] == true,
         lightPage: json['lightPage'] == true,
+        frameUi: json['frameUi'] == true,
         rewritePlayer: json['rewritePlayer'] is String &&
                 (json['frameDomains'] as List? ?? const []).contains(json['rewritePlayer'])
             ? json['rewritePlayer'] as String
@@ -68,6 +70,9 @@ class WebPlaybackPolicy {
 
   /// Skip images and fonts of the host page itself (the player is all that is needed), so it loads faster.
   final bool lightPage;
+
+  /// Draw the shared player controls inside whichever frame holds the video, and keep the host page hidden.
+  final bool frameUi;
 
   /// Frame domain whose player page is fetched by the app (with this site as referer) and returned without its pre-roll ad.
   final String? rewritePlayer;
