@@ -80,12 +80,19 @@
       try {
         document.documentElement.style.background = '#000';
         document.body.style.background = '#000';
-        var kids = document.body.children;
-        for (var i = 0; i < kids.length; i++) { if (!kids[i].contains(f)) kids[i].style.display = 'none'; }
-        var p = f.parentElement;
-        while (p && p !== document.body) {
-          p.style.cssText += ';position:static!important;transform:none!important;overflow:visible!important;max-height:none!important;';
-          p = p.parentElement;
+        document.documentElement.style.cssText += ';overflow:hidden!important;height:100%!important;';
+        document.body.style.cssText += ';overflow:hidden!important;height:100%!important;margin:0!important;padding:0!important;';
+        // Hide everything that is not the player's own branch, at every level.
+        var n = f;
+        while (n && n !== document.documentElement) {
+          var par = n.parentElement;
+          if (!par) break;
+          for (var i = 0; i < par.children.length; i++) {
+            var c = par.children[i];
+            if (c !== n && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE') c.style.setProperty('display', 'none', 'important');
+          }
+          if (par !== document.body) par.style.cssText += ';position:static!important;transform:none!important;overflow:visible!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;background:#000!important;';
+          n = par;
         }
         f.classList.add('__pkf');
         f.setAttribute('allowfullscreen', 'true');
@@ -110,7 +117,7 @@
   })();`;
 
   Park.register({
-    key: 'overmovies', name: '4HD Movies', version: '0.1.0', minAppVersion: '0.13.6',
+    key: 'overmovies', name: '4HD Movies', version: '0.1.1', minAppVersion: '0.13.6',
     type: 'video', category: 'other', color: '#0EA5E9',
     description: 'หนังและซีรีส์พากย์ไทย/ซับไทย (4hd.me)',
     homepage: ORIGIN, language: 'th',
