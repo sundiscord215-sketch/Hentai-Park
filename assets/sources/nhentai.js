@@ -5,6 +5,9 @@
  * The website is behind Cloudflare but the API currently is not; images come from i*.nhentai.net.
  */
 (function () {
+const TAGS = ['ahegao','anal','big breasts','blowjob','bondage','cheating','creampie','dark skin','double penetration','femdom','full color','futanari','glasses','group','harem','incest','lolicon','milf','mind control','nakadashi','netorare','paizuri','schoolgirl uniform','sole female','sole male','stockings','shotacon','tentacles','ntr','yaoi','yuri','uncensored','lactation','maid','nurse','sister','mother','pregnant','rape','sleeping','x ray','twintails','tomgirl','swimsuit','stomach deformation','big ass','big penis','catgirl','elf','monster girl','bbw','gyaru','kemonomimi','crossdressing','multi work series'];
+const tagClauses = (f) => (Array.isArray(f && f.tags) ? f.tags : f && f.tags ? [f.tags] : []).filter((t) => TAGS.includes(t)).map((t) => `tag:"${t}"`);
+const TAGFILTER = { key: 'tags', label: 'Tags (multi-select)', type: 'multi', values: TAGS.map((t) => ({ value: t, label: t })) };
 const browseFilters = [
     {
       key: 'sort',
@@ -40,6 +43,7 @@ const browseFilters = [
         { value: 'manga', label: '漫画' },
       ],
     },
+    TAGFILTER,
   ];
 Park.register({
   i18n: {
@@ -53,7 +57,7 @@ Park.register({
   },
   key: 'nhentai',
   name: 'nhentai',
-  version: '0.0.14', minAppVersion: '0.10.5',
+  version: '0.0.15', minAppVersion: '0.10.5',
   type: 'comic',
   category: 'doujin',
   color: '#ED2553',
@@ -87,12 +91,13 @@ Park.register({
   defaultFeed: 'popular',
   feeds: [
     {key: 'category', label: '分类', options: browseFilters.filter(option => option.type !== 'number'), commonFilters: {pages: {range: true}, favorites: {range: true} }},
-    { key: 'latest', label: '最新', commonFilters: {pages: {range: true}, favorites: {range: true} } },
+    { key: 'latest', label: '最新', options: [TAGFILTER], commonFilters: {pages: {range: true}, favorites: {range: true} } },
     {
       key: 'popular',
       label: '热门',
       commonFilters: {pages: {range: true}, favorites: {range: true}},
       options: [
+        TAGFILTER,
         {
           key: 'period',
           label: '周期',
@@ -195,7 +200,7 @@ Park.register({
   async feed(key, req) {
     if (key === 'category') return this.search({keyword: '', page: req.page, cursor: req.cursor, filters: req.options || {}, common: req.common});
     const lang = this.defaultLanguageClause('', this.config.language);
-    const clauses = this.commonPageClauses(req.common);
+    const clauses = [...this.commonPageClauses(req.common), ...tagClauses(req.options)];
     if (key === 'latest') return this.listing({ query: [lang, ...clauses].filter(Boolean).join(' ') || '*', sort: 'date', page: req.page });
     const period = (req.options && req.options.period) || 'popular-week';
     return this.listing({ query: [lang, ...clauses].filter(Boolean).join(' ') || '*', sort: period, page: req.page });
@@ -209,6 +214,7 @@ Park.register({
     const words = [keyword];
     words.push(this.defaultLanguageClause(keyword, lang));
     if (f.category) words.push(`category:${f.category}`);
+    words.push(...tagClauses(f));
     words.push(...this.commonPageClauses(common));
     const query = words.filter(Boolean).join(' ').trim();
     return this.listing({ query: query || '*', sort: f.sort || 'date', page: req.page });

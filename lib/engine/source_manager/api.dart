@@ -875,7 +875,7 @@ mixin _SourceApi on _SourceRegistry {
   }) async {
     var ep = episodeId ?? '_';
     final server = ServerChoice.of(key).value;
-    if (server > 0 && ep != '_') ep = '$ep~${server + 1}';
+    if (server > 0) ep = '$ep~${server + 1}';
     return (await _call(key, 'webVideo', [
       id,
       ep,

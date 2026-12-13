@@ -16,6 +16,7 @@ class HomeMetadata {
     'tags',
     'voiceRoot',
     'voiceSubtitles',
+    'episodeServers',
   };
   static Map<String, dynamic> detail(Map<String, dynamic> data) => {
     ...((serialize({

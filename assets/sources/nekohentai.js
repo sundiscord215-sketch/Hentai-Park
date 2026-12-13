@@ -24,10 +24,14 @@
     const m = /url\(\s*['"]?([^'")]+)['"]?\s*\)/.exec(el?.getAttribute('style') || '');
     return m ? absolute(m[1]) : '';
   };
+  const TAGS = '22|Ahegao;74|Anal;744|Anthology;582|BBW;355|Big ass;159|Big breasts;272|Big penis;250|Bikini;152|Blackmail;7|Blowjob;142|Bondage;151|Bunny girl;199|Catgirl;39|Cheating;323|Chikan;190|Color;207|Condom;666|Cosplay;322|Cowgirl;180|Creampie;155|Crossdressing;192|Cunnilingus;290|Dark skin;115|Daughter;304|DILF;63|Double penetration;293|Drugs;381|Elf;153|Exhibitionism;233|Facial;287|Females only;224|Femdom;163|Footjob;570|Full color;24|Futanari;148|Glasses;263|Gloves;202|Group;356|Gyaru;164|Handjob;215|Harem;720|Idol;11|Impregnation;285|Incest;12|Kemonomimi;289|Kissing;268|Lactation;329|Lolicon;170|Maid;273|Males only;149|MILF;173|Mind control;203|Monster girl;441|Mother;238|Nakadashi;292|Netorare;40|NTR;618|Nurse;660|Office lady;346|Oppai loli;156|Paizuri;278|Pantyhose;145|Pregnant;326|Rape;144|Schoolgirl uniform;165|Sex toys;307|Shotacon;286|Sister;366|Sleeping;141|Small breasts;251|Sole female;252|Sole male;211|Stockings;330|Swimsuit;357|Tanlines;249|Teacher;267|Tentacles;481|Time stop;154|Tomboy;196|Tsundere;288|Twins;245|Twintails;671|Ugly bastard;30|Uncensored;764|Uncle;246|Vanilla;332|Virginity;232|X-ray;175|Yandere;6|Yaoi;218|Yuri;575|Zombie'.split(';').map((x) => { const i = x.indexOf('|'); return { value: x.slice(0, i), label: x.slice(i + 1) }; });
+  const FILTERS = [{ key: 'tags', label: 'แท็ก (เลือกได้หลายอัน)', type: 'multi', values: TAGS }];
+  const tagsOf = (o) => (Array.isArray(o && o.tags) ? o.tags : o && o.tags ? [o.tags] : []).filter((v) => TAGS.some((t) => t.value === String(v)));
+  const filterPath = (tags, n) => '/filter/?' + tags.map((t, i) => `filter%5B${i}%5D=${t}`).join('&') + (n > 1 ? `&page=${n}` : '');
   const NAMESPACES = { genre: 'ประเภท', artist: 'ศิลปิน', category: 'หมวดหมู่', year: 'ปี' };
 
   Park.register({
-    key: 'nekohentai', name: 'Neko Hentai', version: '0.0.1', minAppVersion: '0.9.2',
+    key: 'nekohentai', name: 'Neko Hentai', version: '0.1.0', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#F59E0B',
     description: 'โดจินแปลไทย (neko-hentai.net)',
     homepage: ORIGIN, language: 'th',
@@ -37,10 +41,11 @@
     network: { mode: 'auto' },
     defaultFeed: 'latest',
     feeds: [
-      { key: 'latest', label: 'ล่าสุด' },
-      { key: 'doujinshi', label: 'โดจินชิ' },
-      { key: 'manga', label: 'มังงะ' },
+      { key: 'latest', label: 'ล่าสุด', options: FILTERS },
+      { key: 'doujinshi', label: 'โดจินชิ', options: FILTERS },
+      { key: 'manga', label: 'มังงะ', options: FILTERS },
     ],
+    searchFilters: FILTERS,
     searchHint: 'ค้นหาจากชื่อเรื่อง หรือพิมพ์ tag:ชื่อแท็ก / artist:ชื่อศิลปิน',
 
     parseList(doc, page) {
@@ -57,7 +62,7 @@
           mediaKind: 'comic', language: 'thai',
         });
       }
-      const hasNext = [...doc.querySelectorAll('a')].some((a) => /^Next/i.test(text(a)) && /[?&]page=\d+/.test(a.getAttribute('href') || '') && !/page=0\b/.test(a.getAttribute('href') || ''));
+      const hasNext = [...doc.querySelectorAll('a')].some((a) => /^(?:Next|ถัดไป)/i.test(text(a)) && /[?&]page=\d+/.test(a.getAttribute('href') || '') && !/page=0\b/.test(a.getAttribute('href') || ''));
       return { items, page, hasNext: items.length > 0 && hasNext };
     },
 
@@ -68,16 +73,18 @@
       return { doc, html };
     },
 
-    async feed(key, { page = 1 } = {}) {
+    async feed(key, { page = 1, options } = {}) {
       const n = Math.max(1, Math.floor(Number(page) || 1));
+      const tags = tagsOf(options);
+      if (tags.length) return this.parseList((await this.page(filterPath(tags, n))).doc, n);
       const base = key === 'doujinshi' ? '/category/doujinshi/' : key === 'manga' ? '/category/manga/' : '/';
       return this.parseList((await this.page(`${base}?page=${n}`)).doc, n);
     },
 
-    async search({ keyword = '', page = 1 } = {}) {
+    async search({ keyword = '', page = 1, filters } = {}) {
       const query = String(keyword).trim();
       const n = Math.max(1, Math.floor(Number(page) || 1));
-      if (!query) return this.feed('latest', { page: n });
+      if (!query) return this.feed('latest', { page: n, options: filters });
       const m = /^(tag|genre|artist|category):(.+)$/i.exec(query);
       if (m) {
         const kind = m[1].toLowerCase() === 'tag' ? 'genre' : m[1].toLowerCase();

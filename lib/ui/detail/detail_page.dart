@@ -649,8 +649,10 @@ class _DetailPageState extends State<DetailPage> with RouteAware {
 
   List<Widget> _body(BuildContext context, WorkDetail d) {
     final isVideo = _isVideo;
-    final chapters = _opensExternally || _webVideo || _isGame || _isLive
+    final chapters = _opensExternally || _isGame || _isLive
         ? null
+        : _webVideo
+        ? (d.hasVideoEpisodes ? d.videoEpisodes : null)
         : isVideo && d.hasVideoEpisodes
         ? d.videoEpisodes
         : d.chapters;
@@ -705,17 +707,17 @@ class _DetailPageState extends State<DetailPage> with RouteAware {
             ],
           ),
         ),
-      if (ordered != null && ordered.isNotEmpty) ...[
-        if (d.json['episodeServers'] is List &&
-            (d.json['episodeServers'] as List).length > 1)
-          SliverToBoxAdapter(
-            child: _ServerTabs(
-              source: widget.source,
-              names: (d.json['episodeServers'] as List)
-                  .map((e) => e.toString())
-                  .toList(),
-            ),
+      if (d.json['episodeServers'] is List &&
+          (d.json['episodeServers'] as List).length > 1)
+        SliverToBoxAdapter(
+          child: _ServerTabs(
+            source: widget.source,
+            names: (d.json['episodeServers'] as List)
+                .map((e) => e.toString())
+                .toList(),
           ),
+        ),
+      if (ordered != null && ordered.isNotEmpty) ...[
         SliverToBoxAdapter(child: _chapterHeader(context, chapters!)),
         SliverList.separated(
           itemCount: ordered.length,

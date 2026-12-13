@@ -52,8 +52,13 @@
   };
   const decode = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
 
+  const GENRES = [['นมใหญ่', 'นมใหญ่'], ['ครอบครัว', 'ครอบครัว'], ['ฮาเร็ม', 'ฮาเร็ม'], ['ลักหลับ', 'ลักหลับ'], ['พี่สาว-น้องสาว', 'พี่สาว-น้องสาว'], ['โรตจิต', 'โรตจิต'], ['รุมโทรม', 'รุมโทรม'], ['นมเล็ก', 'นมเล็ก'], ['หูสัตว์', 'หูสัตว์'], ['ลุงอ้วน', 'ลุงอ้วน'], ['สาวแว่น', 'สาวแว่น'], ['ภาพสี', 'ภาพสี'], ['ข่มขืน', 'ข่มขืน'], ['ahegao', 'ahegao'], ['anal', 'anal'], ['bbw', 'bbw'], ['big-breasts', 'big breasts'], ['blowjob', 'blowjob'], ['cheating', 'cheating'], ['comedy', 'comedy'], ['condom', 'condom'], ['cowgirl', 'cowgirl'], ['dilf', 'dilf'], ['drama', 'drama'], ['ecchi', 'ecchi'], ['fantasy', 'fantasy'], ['full-color', 'full color'], ['futanari', 'futanari'], ['gloves', 'gloves'], ['group', 'group'], ['gyaru', 'gyaru'], ['handjob', 'handjob'], ['harem', 'harem'], ['hentai', 'hentai'], ['ntr', 'ntr'], ['incest', 'incest'], ['daughter', 'daughter'], ['school-uniform', 'school uniform'], ['nurse', 'nurse'], ['maid', 'maid'], ['milf', 'milf'], ['tanlines', 'tanlines'], ['small-breasts', 'small breasts'], ['lolicon', 'lolicon'], ['shotacon', 'shotacon'], ['yuri', 'yuri'], ['yaoi', 'yaoi'], ['demon-girl', 'demon girl'], ['stockings', 'stockings'], ['rape', 'rape'], ['netorare', 'netorare'], ['uncensored', 'uncensored'], ['sex-toys', 'sex toys'], ['impregnation', 'impregnation'], ['nakadashi', 'nakadashi'], ['romance', 'romance'], ['yandere', 'yandere']].map(([value, label]) => ({ value, label }));
+  const FILTERS = [{ key: 'genre', label: 'แท็ก (เลือกได้หลายอัน)', type: 'multi', values: GENRES }];
+  const genresOf = (o) => (Array.isArray(o && o.genre) ? o.genre : o && o.genre ? [o.genre] : []).filter((g) => GENRES.some((x) => x.value === g));
+  const genreQuery = (genres) => genres.map((g) => `&genre%5B%5D=${encodeURIComponent(g)}`).join('') + (genres.length > 1 ? '&op=1' : '');
+
   Park.register({
-    key: 'doujinlc', name: 'Doujin-LC', version: '0.0.3', minAppVersion: '0.9.2',
+    key: 'doujinlc', name: 'Doujin-LC', version: '0.1.0', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#F0508C',
     description: 'โดจินแปลไทย (doujin-lc.net)',
     homepage: ORIGIN, language: 'th',
@@ -64,9 +69,10 @@
     imageNetwork: { mode: 'browser', origin: 'https://doujin-lc.net', domains: ['doujin-lc.net'] },
     defaultFeed: 'latest',
     feeds: [
-      { key: 'latest', label: 'ล่าสุด' },
-      { key: 'popular', label: 'ยอดนิยม' },
+      { key: 'latest', label: 'ล่าสุด', options: FILTERS },
+      { key: 'popular', label: 'ยอดนิยม', options: FILTERS },
     ],
+    searchFilters: FILTERS,
     searchHint: 'ค้นหาจากชื่อเรื่อง หรือพิมพ์ tag:ชื่อแท็ก (กดจากแท็กในหน้ารายละเอียดได้)',
 
     parseList(doc, page) {
@@ -98,8 +104,13 @@
       return doc;
     },
 
-    async feed(key, { page = 1 } = {}) {
+    async feed(key, { page = 1, options } = {}) {
       const n = Math.max(1, Math.floor(Number(page) || 1));
+      const genres = genresOf(options);
+      if (genres.length) {
+        const order = key === 'popular' ? '&m_orderby=views' : '&m_orderby=latest';
+        return this.parseList(await this.page(`${n > 1 ? `/page/${n}/` : '/'}?s=&post_type=wp-manga${genreQuery(genres)}${order}`), n);
+      }
       let path;
       if (key === 'popular') {
         // Madara's own search endpoint with an empty keyword and view-count ordering.
@@ -110,10 +121,14 @@
       return this.parseList(await this.page(path), n);
     },
 
-    async search({ keyword = '', page = 1 } = {}) {
+    async search({ keyword = '', page = 1, filters } = {}) {
       const query = String(keyword).trim();
       const n = Math.max(1, Math.floor(Number(page) || 1));
-      if (!query) return this.feed('latest', { page: n });
+      if (!query) return this.feed('latest', { page: n, options: filters });
+      const genres = genresOf(filters);
+      if (genres.length && !/^tag:/i.test(query)) {
+        return this.parseList(await this.page(`${n > 1 ? `/page/${n}/` : '/'}?s=${encodeURIComponent(query)}&post_type=wp-manga${genreQuery(genres)}`), n);
+      }
       if (/^tag:/i.test(query)) {
         const slug = query.slice(4).trim().replace(/^"(.*)"$/, '$1');
         if (!slug) return { items: [], page: n, hasNext: false };

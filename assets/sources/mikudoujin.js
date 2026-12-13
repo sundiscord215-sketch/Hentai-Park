@@ -23,8 +23,18 @@
   const decode = (s) => { try { return decodeURIComponent(s); } catch (_) { return s; } };
   const NAMESPACES = { artist: 'ศิลปิน', character: 'ตัวละคร', genre: 'ประเภท', language: 'ภาษา', category: 'หมวดหมู่' };
 
+  const GENRES = ['Ahegao', 'NTR', 'SM', 'Uncensored', 'Yaoi', 'Yuri', 'ครอบครัว', 'คอมดี้', 'ซิสเตอร์', 'ดราม่า', 'ตำรวจ', 'นมปานกลาง',
+    'นมเล็ก', 'นมใหญ่', 'นักเรียน', 'บังคับ', 'ปีศาจ นางฟ้า แวมไพร์', 'ผี-ซอมบี้', 'พยาบาล', 'พี่สาว น้องสาว', 'ฟุตะนาริ', 'ภาพสี', 'มิโกะ',
+    'ลักหลับ', 'สลับร่าง ชาย หญิง', 'สะกดจิต', 'สาวกีฬา', 'สาวดุ้น', 'สาวผิวแทน', 'สาวมอนสเตอร์', 'สาวหูสัตว์', 'สาวออฟฟิศ', 'สาวเกล',
+    'สาวแว่น', 'หนวด-สัตว์', 'หยุดเวลา', 'อาจารย์', 'ฮาร์ดคอร์', 'ฮาเร็ม', 'เมด สาวใช้ สาวคาเฟ่', 'เอลฟ์', 'แฟนตาซี', 'โซ', 'โดนรุม',
+    'โรแมนติก', 'โล', 'ไอดอล'];
+  const FILTERS = [{ key: 'genre', label: 'แท็ก (เลือกได้หลายอัน)', type: 'multi', values: GENRES.map((g) => ({ value: g, label: g })) }];
+  const PER = 12;
+  const MAXPAGES = 40;
+  const cache = new Map();
+
   Park.register({
-    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.0.5', minAppVersion: '0.9.2',
+    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.1.0', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#14B8A6',
     description: 'โดจินแปลไทย (miku-doujin.com)',
     homepage: ORIGIN, language: 'th',
@@ -34,7 +44,8 @@
     network: { mode: 'browser', origin: 'https://miku-doujin.com', vpnHint: true },
     imageNetwork: { mode: 'browser', origin: 'https://miku-doujin.com', domains: ['miku-doujin.com'] },
     defaultFeed: 'latest',
-    feeds: [{ key: 'latest', label: 'ล่าสุด' }],
+    feeds: [{ key: 'latest', label: 'ล่าสุด', options: FILTERS }],
+    searchFilters: FILTERS,
     searchHint: 'ค้นหาจากชื่อเรื่อง หรือพิมพ์ artist:ชื่อ / genre:ชื่อ / category:ชื่อ',
 
     parseList(doc, page) {
@@ -71,15 +82,52 @@
       return doc;
     },
 
-    async feed(key, { page = 1 } = {}) {
+    genresOf(filters) {
+      const raw = filters && filters.genre;
+      return (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((g) => GENRES.includes(g));
+    },
+
+    /** The site lists one genre at a time, so several tags are intersected here over each tag's newest pages. */
+    async intersect(genres, n) {
+      const key = [...genres].sort().join('|');
+      let all = cache.get(key);
+      if (!all) {
+        const firsts = [];
+        for (const g of genres) {
+          const first = this.parseList(await this.page(`/genre/${encodeURIComponent(g)}/?page=1`), 1);
+          firsts.push({ g, first, total: Math.min(first.totalPages || 1, MAXPAGES) });
+        }
+        const lists = [];
+        for (const f of firsts) {
+          const items = [...f.first.items];
+          for (let from = 2; from <= f.total; from += 5) {
+            const batch = [];
+            for (let i = from; i < from + 5 && i <= f.total; i++) batch.push(this.page(`/genre/${encodeURIComponent(f.g)}/?page=${i}`).then((d) => this.parseList(d, i).items));
+            for (const part of await Promise.all(batch)) items.push(...part);
+          }
+          lists.push({ total: f.first.totalPages || 1, items });
+        }
+        lists.sort((a, b) => a.total - b.total);
+        const others = lists.slice(1).map((l) => new Set(l.items.map((x) => x.id)));
+        all = lists[0].items.filter((x) => others.every((set) => set.has(x.id)));
+        cache.set(key, all);
+      }
+      const from = (n - 1) * PER;
+      return { items: all.slice(from, from + PER), page: n, hasNext: from + PER < all.length };
+    },
+
+    async feed(key, { page = 1, options } = {}) {
       const n = Math.max(1, Math.floor(Number(page) || 1));
+      const genres = this.genresOf(options);
+      if (genres.length > 1) return this.intersect(genres, n);
+      if (genres.length === 1) return this.parseList(await this.page(`/genre/${encodeURIComponent(genres[0])}/?page=${n}`), n);
       return this.parseList(await this.page(`/?page=${n}`), n);
     },
 
-    async search({ keyword = '', page = 1 } = {}) {
+    async search({ keyword = '', page = 1, filters } = {}) {
       const query = String(keyword).trim();
       const n = Math.max(1, Math.floor(Number(page) || 1));
-      if (!query) return this.feed('latest', { page: n });
+      if (!query) return this.feed('latest', { page: n, options: filters });
       const m = /^(tag|genre|artist|character|category|language):(.+)$/i.exec(query);
       if (m) {
         const kind = m[1].toLowerCase() === 'tag' ? 'genre' : m[1].toLowerCase();

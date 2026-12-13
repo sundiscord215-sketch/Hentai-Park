@@ -54,23 +54,18 @@
   };
 
   Park.register({
-    key: 'toonx', name: 'Toonx', version: '0.0.6', minAppVersion: '0.9.2',
+    key: 'toonx', name: 'Toonz Adult', version: '0.1.0', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#EF4444',
-    description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (toonx.to + Adult ของ toonz.to)',
+    description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (หมวด Adult ของ toonz.to)',
     homepage: ORIGIN, language: 'en',
     domains: ['toonx.to', 'toonz.to'],
     linkPatterns: ['https?://(?:www\\.)?toonx\\.to/comic/([a-z0-9-]+)'],
     imageHeaders: { Referer: ORIGIN + '/' },
     defaultFeed: 'adult',
     feeds: [
-      { key: 'adult', label: 'Adult (Toonz)', options: ZFILTERS },
-      { key: 'browse', label: 'Toonx', options: FILTERS },
+      { key: 'adult', label: 'Adult', options: ZFILTERS },
     ],
-    searchFilters: [
-      { key: 'feed', label: 'ค้นจากเว็บ', type: 'select', default: 'browse',
-        values: [{ value: 'browse', label: 'Toonx' }, { value: 'adult', label: 'Adult (Toonz)' }] },
-      ...FILTERS,
-    ],
+    searchFilters: ZFILTERS,
     searchHint: 'ค้นหาจากชื่อเรื่อง',
 
     async getHtml(path, origin = ORIGIN) {
@@ -193,8 +188,7 @@
     },
 
     async feed(key, { page: p = 1, options } = {}) {
-      if (key === 'adult') return this.feedZ(options, page(p));
-      return this.search({ keyword: '', page: p, filters: options });
+      return this.feedZ(options, page(p));
     },
 
     async searchZ(q, n) {
@@ -212,17 +206,9 @@
     async search({ keyword = '', page: p = 1, filters } = {}) {
       const n = page(p);
       const f = filters || {};
-      if (f.feed === 'adult') {
-        const kw = String(keyword).trim();
-        const genres = (Array.isArray(f.genre) ? f.genre : f.genre ? [f.genre] : []).filter((g) => ZGENRES.includes(g));
-        return kw || genres.length ? this.feedZB(f, n, genres, kw) : this.feedZ(f, n);
-      }
-      const sort = SORTS.some((x) => x.value === f.sort) ? f.sort : 'popular';
-      const genre = GENRES.includes(f.genre) ? f.genre : '';
-      const q = String(keyword).trim();
-      if (q) return this.list(`/adult/browse?search=${encodeURIComponent(q)}&sort=${sort}&page=${n}`, n);
-      if (genre) return this.list(`/genre/${genre}?page=${n}`, n);
-      return this.list(`/adult/browse?sort=${sort}&page=${n}`, n);
+      const kw = String(keyword).trim();
+      const genres = (Array.isArray(f.genre) ? f.genre : f.genre ? [f.genre] : []).filter((g) => ZGENRES.includes(g));
+      return kw || genres.length ? this.feedZB(f, n, genres, kw) : this.feedZ(f, n);
     },
 
     async detail(value) {

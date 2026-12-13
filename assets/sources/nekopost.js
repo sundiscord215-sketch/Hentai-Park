@@ -190,11 +190,11 @@
   };
   const isNovelType = (t) => t === 'n' || t === 'f';
   const kindOf = (t) => (isNovelType(t) ? 'novel' : 'comic');
-  const cover = (pid, file) => `${IMG}${pid}/${file || pid + '_cover.jpg'}`;
+  const cover = (pid, ver) => `${IMG}${pid}/${pid}_cover.jpg${Number(ver) > 0 ? '?ver=' + Number(ver) : ''}`;
   const headers = { Referer: ORIGIN + '/', Origin: ORIGIN };
 
   Park.register({
-    key: 'nekopost', name: 'Nekopost', version: '0.0.5', minAppVersion: '0.9.2',
+    key: 'nekopost', name: 'Nekopost', version: '0.0.6', minAppVersion: '0.9.2',
     type: 'comic', category: 'other', color: '#F59E0B',
     description: 'มังงะ คอมมิค นิยายแปลไทย (nekopost.net)',
     homepage: ORIGIN, language: 'th',
@@ -240,7 +240,7 @@
         seen.add(id);
         const kind = kindOf(r.projectType);
         items.push({
-          id, title: String(r.projectName || id), cover: kind === 'novel' ? '' : cover(id),
+          id, title: String(r.projectName || id), cover: cover(id, r.coverVersion),
           mediaKind: kind, language: 'thai',
         });
       }
@@ -269,7 +269,7 @@
       }
       return {
         id, title: String(proj.projectName), url: `${ORIGIN}/${{ c: 'comic', n: 'novel', f: 'novel' }[proj.projectType] || 'manga'}/${id}`,
-        cover: isNovelType(proj.projectType) ? '' : cover(id), mediaKind: kindOf(proj.projectType), language: 'thai',
+        cover: cover(id, proj.coverVersion), mediaKind: kindOf(proj.projectType), language: 'thai',
         description: String(proj.info || '').trim(),
         tags: [
           ...(people.length ? [{ namespace: 'author', label: 'ผู้แต่ง', tags: people }] : []),
