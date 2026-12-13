@@ -100,27 +100,6 @@
         f.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;border:0;z-index:2147483647;background:#000;';
       } catch (e) {}
     }
-    // Reload the player page without its 3-second pre-roll: the page is fetched from the 4hd.me
-    // origin (the player only answers to it) and the ad step is skipped. If anything fails the
-    // original iframe is left as it was.
-    function patch(f){
-      var src = f.getAttribute('src') || '';
-      if (!/player-247\\.com/.test(src) || f.__pkPatched) return;
-      f.__pkPatched = true;
-      if (typeof fetch !== 'function') return;
-      // Stop the original (ad-carrying) load right away; restore it if the patched page cannot be built.
-      try { f.setAttribute('src', 'about:blank'); } catch (e) {}
-      var restore = function(){ try { if (!f.srcdoc) f.setAttribute('src', src); } catch (e) {} };
-      fetch(src, { credentials: 'omit' }).then(function(r){ return r.ok ? r.text() : Promise.reject(); }).then(function(h){
-        if (h.indexOf('showVastAd') < 0 || h.indexOf('startPlayEmbed') < 0) { restore(); return; }
-        var base = src.split('/').slice(0, 3).join('/') + '/';
-        var inj = '<style>#vast-ad-overlay{display:none!important}</style><scr' + 'ipt>window.showVastAd=function(){startActualPlayback();};setTimeout(function(){try{startPlayEmbed();}catch(e){}},300);</scr' + 'ipt>';
-        h = h.replace(/<head[^>]*>/i, function(m){ return m + '<base href="' + base + '">'; });
-        h = h.replace(/<\\/body>/i, function(){ return inj + '</body>'; });
-        f.removeAttribute('src');
-        f.srcdoc = h;
-      }).catch(restore);
-    }
     function go(){
       tries++;
       var o = opts(), t = o[want] || o[0], f = frame();
@@ -133,13 +112,12 @@
       if (f && clicked && before && (f.getAttribute('src') || '') === before && tries < 12) { setTimeout(go, 500); return; }
       if (!f) { if (tries < 80) setTimeout(go, 500); return; }
       apply(f);
-      patch(f);
     }
     go();
   })();`;
 
   Park.register({
-    key: 'overmovies', name: '4HD Movies', version: '0.1.3', minAppVersion: '0.13.6',
+    key: 'overmovies', name: '4HD Movies', version: '0.1.4', minAppVersion: '0.13.6',
     type: 'video', category: 'other', color: '#0EA5E9',
     description: 'หนังและซีรีส์พากย์ไทย/ซับไทย (4hd.me)',
     homepage: ORIGIN, language: 'th',
@@ -319,7 +297,7 @@
         if (!ep) throw missing();
         url = `${ORIGIN}/episodes/${epOf(ep)}/`;
       }
-      return { url, navigationDomains: ['4hd.me'], frameDomains: ['player-247.com'], lightPage: true, script: playerScript(server) };
+      return { url, navigationDomains: ['4hd.me'], frameDomains: ['player-247.com'], lightPage: true, rewritePlayer: 'player-247.com', script: playerScript(server) };
     },
   });
 })();

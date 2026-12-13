@@ -390,6 +390,62 @@ class _WebVideoPageState extends State<WebVideoPage>
       ((st['rs'] as num? ?? 0).toInt().clamp(0, 9) * 10) +
       (st['ns'] as num? ?? 0).toInt().clamp(0, 9);
 
+  /// Returns the player page without its 3-second pre-roll ad, fetched with this site as referer.
+  /// Any failure returns null so the page loads normally.
+  Future<WebResourceResponse?> _rewritePlayer(
+    WebPlaybackPolicy policy,
+    WebResourceRequest request,
+  ) async {
+    try {
+      final host = policy.rewritePlayer!;
+      final uri = request.url;
+      if (request.isForMainFrame == true ||
+          (request.method ?? 'GET') != 'GET' ||
+          uri.scheme != 'https' ||
+          !hostInDomains(uri.host, {host}) ||
+          !RegExp(r'^/(?:tv|movie)/[^/]+(?:/[^/]+)?/?$').hasMatch(uri.path)) {
+        return null;
+      }
+      final referer = policy.referer ?? '${policy.url.scheme}://${policy.url.host}/';
+      final res = await Dio().getUri<String>(
+        uri,
+        options: Options(
+          responseType: ResponseType.plain,
+          followRedirects: false,
+          validateStatus: (s) => s == 200,
+          sendTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 8),
+          headers: {
+            'Referer': referer,
+            'Accept': 'text/html,application/xhtml+xml',
+            'User-Agent': HttpService.instance.userAgent,
+          },
+        ),
+      );
+      var html = res.data ?? '';
+      if (!html.contains('showVastAd') || !html.contains('startPlayEmbed')) {
+        return null;
+      }
+      const inject =
+          '<style>#vast-ad-overlay{display:none!important}</style>'
+          '<script>window.showVastAd=function(){startActualPlayback();};'
+          'setTimeout(function(){try{startPlayEmbed();}catch(e){}},300);</script>';
+      final end = html.lastIndexOf(RegExp('</body>', caseSensitive: false));
+      html = end < 0
+          ? html + inject
+          : html.replaceRange(end, end, inject);
+      return WebResourceResponse(
+        contentType: 'text/html',
+        contentEncoding: 'utf-8',
+        statusCode: 200,
+        reasonPhrase: 'OK',
+        data: Uint8List.fromList(utf8.encode(html)),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _startPoll(InAppWebViewController controller, InAppWebViewKeepAlive session) {
     _poll?.cancel();
     var ticks = 0;
@@ -957,6 +1013,8 @@ class _WebVideoPageState extends State<WebVideoPage>
                     javaScriptBridgeEnabled: false,
                     useShouldOverrideUrlLoading: true,
                     useOnLoadResource: true,
+                    useShouldInterceptRequest:
+                        Platform.isAndroid && policy.rewritePlayer != null,
                     contentBlockers: [
                       if (policy.lightPage && Platform.isAndroid)
                         ContentBlocker(
@@ -984,6 +1042,9 @@ class _WebVideoPageState extends State<WebVideoPage>
                     allowsInlineMediaPlayback: true,
                     mediaPlaybackRequiresUserGesture: policy.script == null,
                   ),
+                  shouldInterceptRequest: policy.rewritePlayer == null
+                      ? null
+                      : (c, request) => _rewritePlayer(policy, request),
                   onWebViewCreated: (c) => _created(c, policy, session),
                   onCreateWindow: (_, action) async => false,
                   onDownloadStarting: (_, request) async =>
