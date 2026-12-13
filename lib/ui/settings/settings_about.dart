@@ -18,6 +18,7 @@ import '../nav.dart';
 import '../theme.dart';
 import '../widgets/platform_share.dart';
 import '../widgets/selectable_log_view.dart';
+import 'site_check_page.dart';
 import 'update_settings.dart';
 
 // 关于：版本、许可、运行日志。
@@ -47,6 +48,12 @@ List<Widget> aboutSettings(BuildContext context) => [
         subtitle: tr('查看应用错误、崩溃堆栈与系统退出信息'),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: () => Nav.push(context, const _LogsPage()),
+      ),
+      ListRow(
+        title: 'เครื่องมือเช็กเว็บ',
+        subtitle: 'ตรวจว่าเว็บเล่นในแอปได้แค่ไหน แล้วออกรายงานให้คัดลอก',
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => Nav.push(context, const SiteCheckPage()),
       ),
     ],
   ),
