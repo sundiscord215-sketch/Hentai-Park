@@ -12,6 +12,7 @@ class WebPlaybackPolicy {
     this.script,
     this.thirdPartyCookies = false,
     this.openFrames = false,
+    this.lightPage = false,
   }) : navigationDomains = {registrableDomain(url.host), ...navigationDomains},
        frameDomains = {...frameDomains} {
     if (!safeUri(url) ||
@@ -34,6 +35,7 @@ class WebPlaybackPolicy {
         embedFrame: json['embedFrame'] == true && _safeReferer(json['referer']) != null,
         thirdPartyCookies: json['thirdPartyCookies'] == true,
         openFrames: json['openFrames'] == true,
+        lightPage: json['lightPage'] == true,
         script: json['script'] is String && (json['script'] as String).length <= 20000
             ? json['script'] as String
             : null,
@@ -58,6 +60,9 @@ class WebPlaybackPolicy {
 
   /// Allow embedded players to load nested https frames from any host.
   final bool openFrames;
+
+  /// Skip images and fonts of the host page itself (the player is all that is needed), so it loads faster.
+  final bool lightPage;
   final Uri url;
   final Set<String> navigationDomains;
   final Set<String> frameDomains;

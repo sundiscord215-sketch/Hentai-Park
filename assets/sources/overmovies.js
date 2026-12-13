@@ -108,15 +108,18 @@
       if (!/player-247\\.com/.test(src) || f.__pkPatched) return;
       f.__pkPatched = true;
       if (typeof fetch !== 'function') return;
+      // Stop the original (ad-carrying) load right away; restore it if the patched page cannot be built.
+      try { f.setAttribute('src', 'about:blank'); } catch (e) {}
+      var restore = function(){ try { if (!f.srcdoc) f.setAttribute('src', src); } catch (e) {} };
       fetch(src, { credentials: 'omit' }).then(function(r){ return r.ok ? r.text() : Promise.reject(); }).then(function(h){
-        if (h.indexOf('showVastAd') < 0 || h.indexOf('startPlayEmbed') < 0) return;
+        if (h.indexOf('showVastAd') < 0 || h.indexOf('startPlayEmbed') < 0) { restore(); return; }
         var base = src.split('/').slice(0, 3).join('/') + '/';
         var inj = '<style>#vast-ad-overlay{display:none!important}</style><scr' + 'ipt>window.showVastAd=function(){startActualPlayback();};setTimeout(function(){try{startPlayEmbed();}catch(e){}},300);</scr' + 'ipt>';
         h = h.replace(/<head[^>]*>/i, function(m){ return m + '<base href="' + base + '">'; });
         h = h.replace(/<\\/body>/i, function(){ return inj + '</body>'; });
         f.removeAttribute('src');
         f.srcdoc = h;
-      }).catch(function(){});
+      }).catch(restore);
     }
     function go(){
       tries++;
@@ -136,7 +139,7 @@
   })();`;
 
   Park.register({
-    key: 'overmovies', name: '4HD Movies', version: '0.1.2', minAppVersion: '0.13.6',
+    key: 'overmovies', name: '4HD Movies', version: '0.1.3', minAppVersion: '0.13.6',
     type: 'video', category: 'other', color: '#0EA5E9',
     description: 'หนังและซีรีส์พากย์ไทย/ซับไทย (4hd.me)',
     homepage: ORIGIN, language: 'th',
@@ -316,7 +319,7 @@
         if (!ep) throw missing();
         url = `${ORIGIN}/episodes/${epOf(ep)}/`;
       }
-      return { url, navigationDomains: ['4hd.me'], frameDomains: ['player-247.com'], script: playerScript(server) };
+      return { url, navigationDomains: ['4hd.me'], frameDomains: ['player-247.com'], lightPage: true, script: playerScript(server) };
     },
   });
 })();

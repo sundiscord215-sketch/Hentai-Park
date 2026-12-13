@@ -957,6 +957,22 @@ class _WebVideoPageState extends State<WebVideoPage>
                     javaScriptBridgeEnabled: false,
                     useShouldOverrideUrlLoading: true,
                     useOnLoadResource: true,
+                    contentBlockers: [
+                      if (policy.lightPage && Platform.isAndroid)
+                        ContentBlocker(
+                          trigger: ContentBlockerTrigger(
+                            urlFilter:
+                                r'^https?://([^/]*\.)?(4hd\.me|tmdb\.org)/.*',
+                            resourceType: [
+                              ContentBlockerTriggerResourceType.IMAGE,
+                              ContentBlockerTriggerResourceType.FONT,
+                            ],
+                          ),
+                          action: ContentBlockerAction(
+                            type: ContentBlockerActionType.BLOCK,
+                          ),
+                        ),
+                    ],
                     regexToCancelSubFramesLoading: policy.blockedFramePattern,
                     supportMultipleWindows: true,
                     allowFileAccess: false,
