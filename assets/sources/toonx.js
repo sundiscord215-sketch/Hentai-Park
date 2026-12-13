@@ -48,7 +48,7 @@
   };
 
   Park.register({
-    key: 'toonx', name: 'Toonx', version: '0.0.3', minAppVersion: '0.9.2',
+    key: 'toonx', name: 'Toonx', version: '0.0.4', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#EF4444',
     description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (toonx.to + Adult ของ toonz.to)',
     homepage: ORIGIN, language: 'en',
@@ -60,7 +60,11 @@
       { key: 'adult', label: 'Adult (Toonz)', options: ZFILTERS },
       { key: 'browse', label: 'Toonx', options: FILTERS },
     ],
-    searchFilters: FILTERS,
+    searchFilters: [
+      { key: 'feed', label: 'ค้นจากเว็บ', type: 'select', default: 'browse',
+        values: [{ value: 'browse', label: 'Toonx' }, { value: 'adult', label: 'Adult (Toonz)' }] },
+      ...FILTERS,
+    ],
     searchHint: 'ค้นหาจากชื่อเรื่อง',
 
     async getHtml(path, origin = ORIGIN) {
@@ -106,21 +110,7 @@
       return bySlug;
     },
 
-    async feedZ(options, n) {
-      const f = options || {};
-      const sort = ZSORTS.some((x) => x.value === f.sort) ? f.sort : 'popular';
-      const type = ZTYPES.some((x) => x.value === f.type) ? f.type : '';
-      const q = [];
-      if (sort !== 'popular') q.push('sort=' + sort);
-      if (type) q.push('type=' + type);
-      if (n > 1) q.push('page=' + n);
-      let doc;
-      try {
-        doc = (await this.getHtml('/genre/adult' + (q.length ? '?' + q.join('&') : ''), ZORIGIN)).doc;
-      } catch (e) {
-        if (n > 1 && e && e.code === 'NOT_FOUND') return { items: [], page: n, hasNext: false };
-        throw e;
-      }
+    zcards(doc) {
       const covers = this.listedCovers(doc);
       const byId = new Map();
       for (const a of doc.querySelectorAll('a[href]')) {
@@ -139,6 +129,25 @@
         const base = slug.replace(/-[a-z0-9]{5}$/, '');
         return { ...x, cover: x.cover || covers.get(slug) || covers.get(base) || absolute(`/uploads/covers/${base}_thumb.webp`, ZORIGIN) };
       });
+      return items;
+    },
+
+    async feedZ(options, n) {
+      const f = options || {};
+      const sort = ZSORTS.some((x) => x.value === f.sort) ? f.sort : 'popular';
+      const type = ZTYPES.some((x) => x.value === f.type) ? f.type : '';
+      const q = [];
+      if (sort !== 'popular') q.push('sort=' + sort);
+      if (type) q.push('type=' + type);
+      if (n > 1) q.push('page=' + n);
+      let doc;
+      try {
+        doc = (await this.getHtml('/genre/adult' + (q.length ? '?' + q.join('&') : ''), ZORIGIN)).doc;
+      } catch (e) {
+        if (n > 1 && e && e.code === 'NOT_FOUND') return { items: [], page: n, hasNext: false };
+        throw e;
+      }
+      const items = this.zcards(doc);
       return { items, page: n, hasNext: items.length >= 20 };
     },
 
@@ -159,9 +168,25 @@
       return this.search({ keyword: '', page: p, filters: options });
     },
 
+    async searchZ(q, n) {
+      let doc;
+      try {
+        doc = (await this.getHtml(`/search?q=${encodeURIComponent(q)}${n > 1 ? '&page=' + n : ''}`, ZORIGIN)).doc;
+      } catch (e) {
+        if (n > 1 && e && e.code === 'NOT_FOUND') return { items: [], page: n, hasNext: false };
+        throw e;
+      }
+      const items = this.zcards(doc);
+      return { items, page: n, hasNext: items.length >= 20 };
+    },
+
     async search({ keyword = '', page: p = 1, filters } = {}) {
       const n = page(p);
       const f = filters || {};
+      if (f.feed === 'adult') {
+        const kw = String(keyword).trim();
+        return kw ? this.searchZ(kw, n) : this.feedZ(f, n);
+      }
       const sort = SORTS.some((x) => x.value === f.sort) ? f.sort : 'popular';
       const genre = GENRES.includes(f.genre) ? f.genre : '';
       const q = String(keyword).trim();

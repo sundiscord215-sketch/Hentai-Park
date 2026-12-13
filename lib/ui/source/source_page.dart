@@ -254,8 +254,23 @@ class _SourcePageState extends State<SourcePage> {
                           IconButton(
                             tooltip: tr('搜索'),
                             icon: const Icon(Icons.search_rounded),
-                            onPressed: () =>
-                                Nav.openSourceSearch(context, widget.sourceKey),
+                            onPressed: () {
+                              // Sources whose search has a `feed` filter search
+                              // the site behind the tab that is open.
+                              final index =
+                                  DefaultTabController.maybeOf(context)?.index;
+                              Map<String, Object?>? filters;
+                              if (index != null &&
+                                  index < m.feeds.length &&
+                                  m.searchFilters.any((f) => f.key == 'feed')) {
+                                filters = {'feed': m.feeds[index].key};
+                              }
+                              Nav.openSourceSearch(
+                                context,
+                                widget.sourceKey,
+                                filters: filters,
+                              );
+                            },
                           ),
                         PopupMenuButton<String>(
                           tooltip: tr('更多'),

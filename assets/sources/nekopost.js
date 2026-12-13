@@ -194,7 +194,7 @@
   const headers = { Referer: ORIGIN + '/', Origin: ORIGIN };
 
   Park.register({
-    key: 'nekopost', name: 'Nekopost', version: '0.0.4', minAppVersion: '0.9.2',
+    key: 'nekopost', name: 'Nekopost', version: '0.0.5', minAppVersion: '0.9.2',
     type: 'comic', category: 'other', color: '#F59E0B',
     description: 'มังงะ คอมมิค นิยายแปลไทย (nekopost.net)',
     homepage: ORIGIN, language: 'th',
@@ -203,7 +203,7 @@
     imageHeaders: { Referer: ORIGIN + '/' },
     defaultFeed: 'latest',
     feeds: [
-      { key: 'latest', label: 'อัปเดตล่าสุด' },
+      { key: 'latest', label: 'อัปเดตล่าสุด', options: FILTERS },
       { key: 'random', label: 'สุ่มเรื่อง', options: FILTERS },
       { key: 'browse', label: 'เลือกตามหมวด', options: FILTERS },
     ],
