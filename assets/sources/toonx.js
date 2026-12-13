@@ -5,6 +5,7 @@
  * NOT run inside the app yet. */
 (function () {
   const ORIGIN = 'https://toonx.to';
+  const ZORIGIN = 'https://toonz.to';
   const missing = () => Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
   const bad = () => Park.error('PARSE', 'เว็บส่งข้อมูลที่อ่านไม่ได้');
   const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
@@ -20,10 +21,25 @@
     { key: 'genre', label: 'แท็ก / หมวดหมู่', type: 'select', default: '',
       values: [{ value: '', label: 'ทั้งหมด' }, ...GENRES.map((g) => ({ value: g, label: label(g) }))] },
   ];
-  const absolute = (value) => {
+  const absolute = (value, base = ORIGIN) => {
     const raw = String(value || '').trim();
     if (!raw || raw.startsWith('data:')) return '';
-    try { const u = new URL(raw, ORIGIN); u.protocol = 'https:'; return u.href; } catch (_) { return ''; }
+    try { const u = new URL(raw, base); u.protocol = 'https:'; return u.href; } catch (_) { return ''; }
+  };
+  const RESERVED = new Set(['top-rated', 'most-popular', 'trending', 'most-favorited', 'browse']);
+  const ZSORTS = [{ value: 'popular', label: 'Popular' }, { value: 'latest', label: 'Latest' }, { value: 'rating', label: 'Top rated' }, { value: 'new', label: 'New' }];
+  const ZTYPES = [{ value: '', label: 'All' }, { value: 'manga', label: 'Manga' }, { value: 'manhwa', label: 'Manhwa' }, { value: 'manhua', label: 'Manhua' }];
+  const ZFILTERS = [
+    { key: 'sort', label: 'เรียงตาม', type: 'select', default: 'popular', values: ZSORTS },
+    { key: 'type', label: 'ประเภท', type: 'select', default: '', values: ZTYPES },
+  ];
+  /** Works listed on toonz.to carry ids like z~manhwa~slug; Toonx's own are plain slugs. */
+  const parseId = (value) => {
+    const z = /^z~(manga|manhwa|manhua)~([a-z0-9][a-z0-9-]{0,200})$/.exec(String(value ?? ''));
+    if (z) return { origin: ZORIGIN, path: `/${z[1]}/${z[2]}`, slug: z[2], id: String(value) };
+    const m = /^([a-z0-9][a-z0-9-]{0,200})$/.exec(String(value ?? ''));
+    if (!m) throw missing();
+    return { origin: ORIGIN, path: `/comic/${m[1]}`, slug: m[1], id: m[1] };
   };
   const slugOf = (value) => {
     const m = /^([a-z0-9][a-z0-9-]{0,200})$/.exec(String(value ?? ''));
@@ -32,20 +48,23 @@
   };
 
   Park.register({
-    key: 'toonx', name: 'Toonx', version: '0.0.1', minAppVersion: '0.9.2',
+    key: 'toonx', name: 'Toonx', version: '0.0.2', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#EF4444',
-    description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (toonx.to)',
+    description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (toonx.to + Adult ของ toonz.to)',
     homepage: ORIGIN, language: 'en',
-    domains: ['toonx.to'],
+    domains: ['toonx.to', 'toonz.to'],
     linkPatterns: ['https?://(?:www\\.)?toonx\\.to/comic/([a-z0-9-]+)'],
     imageHeaders: { Referer: ORIGIN + '/' },
-    defaultFeed: 'browse',
-    feeds: [{ key: 'browse', label: 'เรียกดู', options: FILTERS }],
+    defaultFeed: 'adult',
+    feeds: [
+      { key: 'adult', label: 'Adult (Toonz)', options: ZFILTERS },
+      { key: 'browse', label: 'Toonx', options: FILTERS },
+    ],
     searchFilters: FILTERS,
     searchHint: 'ค้นหาจากชื่อเรื่อง',
 
-    async getHtml(path) {
-      const html = await this.http.text(ORIGIN + path, { timeout: 25000, headers: { Referer: ORIGIN + '/' } });
+    async getHtml(path, origin = ORIGIN) {
+      const html = await this.http.text(origin + path, { timeout: 25000, headers: { Referer: origin + '/' } });
       const doc = Park.html.parse(html);
       if (/Just a moment/i.test(doc.title || '')) throw Park.error('CLOUDFLARE', 'เว็บขอให้ยืนยันตัวตน (Cloudflare)');
       return { html, doc };
@@ -66,6 +85,63 @@
       return [...byId.values()].filter((x) => x.title);
     },
 
+    /** Covers the Toonz list pages put in their structured data (the cards themselves have no image tag). */
+    listedCovers(doc) {
+      const bySlug = new Map();
+      const stack = [];
+      for (const node of doc.querySelectorAll('script[type="application/ld+json"]')) {
+        try { stack.push(JSON.parse(node.textContent || '')); } catch (_) { /* skip */ }
+      }
+      while (stack.length) {
+        const v = stack.pop();
+        if (Array.isArray(v)) { stack.push(...v); continue; }
+        if (!v || typeof v !== 'object') continue;
+        if (typeof v.image === 'string' && v.url) {
+          const m = /\/(?:manga|manhwa|manhua)\/([a-z0-9-]+)\/?$/.exec(String(v.url));
+          const img = absolute(v.image, ZORIGIN);
+          if (m && img) bySlug.set(m[1], img);
+        }
+        for (const k of Object.keys(v)) if (v[k] && typeof v[k] === 'object') stack.push(v[k]);
+      }
+      return bySlug;
+    },
+
+    async feedZ(options, n) {
+      const f = options || {};
+      const sort = ZSORTS.some((x) => x.value === f.sort) ? f.sort : 'popular';
+      const type = ZTYPES.some((x) => x.value === f.type) ? f.type : '';
+      const q = [];
+      if (sort !== 'popular') q.push('sort=' + sort);
+      if (type) q.push('type=' + type);
+      if (n > 1) q.push('page=' + n);
+      let doc;
+      try {
+        doc = (await this.getHtml('/genre/adult' + (q.length ? '?' + q.join('&') : ''), ZORIGIN)).doc;
+      } catch (e) {
+        if (n > 1 && e && e.code === 'NOT_FOUND') return { items: [], page: n, hasNext: false };
+        throw e;
+      }
+      const covers = this.listedCovers(doc);
+      const byId = new Map();
+      for (const a of doc.querySelectorAll('a[href]')) {
+        const m = /^\/(manga|manhwa|manhua)\/([a-z0-9-]+)\/?$/.exec(a.getAttribute('href') || '');
+        if (!m || RESERVED.has(m[2])) continue;
+        const id = `z~${m[1]}~${m[2]}`;
+        const entry = byId.get(id) || { id, title: '', cover: '', mediaKind: 'comic', language: 'en' };
+        const img = a.querySelector('img');
+        if (img && !entry.cover) entry.cover = absolute(img.getAttribute('src') || img.getAttribute('data-src'), ZORIGIN);
+        const t = text(a);
+        if (t && !entry.title) entry.title = t;
+        byId.set(id, entry);
+      }
+      const items = [...byId.values()].filter((x) => x.title).map((x) => {
+        const slug = x.id.split('~')[2];
+        const base = slug.replace(/-[a-z0-9]{5}$/, '');
+        return { ...x, cover: x.cover || covers.get(slug) || covers.get(base) || absolute(`/uploads/covers/${base}_thumb.webp`, ZORIGIN) };
+      });
+      return { items, page: n, hasNext: items.length >= 20 };
+    },
+
     async list(path, n) {
       let doc;
       try {
@@ -78,7 +154,10 @@
       return { items, page: n, hasNext: items.length >= 20 };
     },
 
-    async feed(key, { page: p = 1, options } = {}) { return this.search({ keyword: '', page: p, filters: options }); },
+    async feed(key, { page: p = 1, options } = {}) {
+      if (key === 'adult') return this.feedZ(options, page(p));
+      return this.search({ keyword: '', page: p, filters: options });
+    },
 
     async search({ keyword = '', page: p = 1, filters } = {}) {
       const n = page(p);
@@ -92,8 +171,8 @@
     },
 
     async detail(value) {
-      const slug = slugOf(value);
-      const { html, doc } = await this.getHtml(`/comic/${slug}`);
+      const { origin, path, slug, id } = parseId(value);
+      const { html, doc } = await this.getHtml(path, origin);
       const title = text(doc.querySelector('h1'));
       const comic = /data-comic-id="(\d+)"/.exec(html);
       if (!title || !comic) throw missing();
@@ -110,7 +189,23 @@
         const name = text(a);
         if (name && !authors.some((t) => t.name === name)) authors.push({ name, keyword: name });
       }
-      const data = await this.http.json(`${ORIGIN}/api/comics/${comicId}/chapters`, { timeout: 25000, headers: { Referer: ORIGIN + '/' } });
+      const themes = [];
+      const aka = [];
+      try {
+        for (const box of doc.querySelectorAll('div[hidden]')) {
+          for (const p of box.querySelectorAll('p')) {
+            const row = p.nextElementSibling;
+            const names = row ? [...row.querySelectorAll('span[title]')].map((e) => text(e)).filter(Boolean) : [];
+            if (names.length) themes.push({ name: text(p), tags: names.map((name) => ({ name })) });
+          }
+          const first = box.firstElementChild;
+          if (first && !box.querySelector('p') && !box.querySelector('span[title]')) {
+            const spans = [...first.children].filter((e) => e.tagName === 'SPAN').map((e) => text(e)).filter(Boolean);
+            if (spans.length > 1 && spans.length === first.children.length && !aka.length) for (const name of spans) aka.push({ name });
+          }
+        }
+      } catch (_) { /* optional extras */ }
+      const data = await this.http.json(`${origin}/api/comics/${comicId}/chapters`, { timeout: 25000, headers: { Referer: origin + '/' } });
       const rows = Array.isArray(data.chapters) ? data.chapters : [];
       const chapters = rows
         .filter((c) => c && c.id && Number(c.pageCount) > 0)
@@ -120,21 +215,23 @@
         }))
         .reverse();
       return {
-        id: slug, title, url: `${ORIGIN}/comic/${slug}`,
-        cover: absolute(og ? og.getAttribute('content') : `/uploads/covers/${slug}.webp`),
+        id, title, url: origin + path,
+        cover: absolute(og ? og.getAttribute('content') : '', origin),
         mediaKind: 'comic', language: 'en',
         description: String(meta ? meta.getAttribute('content') || '' : '').trim(),
         tags: [
           ...(authors.length ? [{ namespace: 'author', label: 'ผู้แต่ง', tags: authors }] : []),
           ...(genres.length ? [{ namespace: 'genre', label: 'หมวด', tags: genres }] : []),
+          ...themes.map((g) => ({ namespace: 'theme', label: g.name, tags: g.tags })),
+          ...(aka.length ? [{ namespace: 'aka', label: 'ชื่ออื่น', tags: aka }] : []),
         ],
         chapters: chapters.length ? chapters : null,
       };
     },
 
-    async exists(url) {
+    async exists(url, origin = ORIGIN) {
       try {
-        const res = await this.http.request({ url, method: 'HEAD', timeout: 15000, headers: { Referer: ORIGIN + '/' } });
+        const res = await this.http.request({ url, method: 'HEAD', timeout: 15000, headers: { Referer: origin + '/' } });
         return res.status === 200;
       } catch (_) { return false; }
     },
@@ -143,28 +240,29 @@
     async chapter(workId, chapterId) {
       const m = /^(\d{1,10})\.(\d{1,12})\.(\d{1,4})$/.exec(String(chapterId ?? ''));
       if (!m) throw missing();
-      const dir = `${ORIGIN}/uploads/chapters/${m[1]}/${m[2]}/`;
+      const { origin } = parseId(workId);
+      const dir = `${origin}/uploads/chapters/${m[1]}/${m[2]}/`;
       const name = (i, ext) => String(i).padStart(3, '0') + '.' + ext;
       let ext = '';
       for (const e of ['jpg', 'webp', 'png']) {
-        if (await this.exists(dir + name(1, e))) { ext = e; break; }
+        if (await this.exists(dir + name(1, e), origin)) { ext = e; break; }
       }
       if (!ext) throw missing();
       const hint = Math.max(1, Number(m[3]));
       let last;
-      if (await this.exists(dir + name(hint, ext)) && !(await this.exists(dir + name(hint + 1, ext)))) {
+      if (await this.exists(dir + name(hint, ext), origin) && !(await this.exists(dir + name(hint + 1, ext), origin))) {
         last = hint;
       } else {
         let lo = 1, hi = 2;
-        while (hi < 2000 && await this.exists(dir + name(hi, ext))) { lo = hi; hi *= 2; }
+        while (hi < 2000 && await this.exists(dir + name(hi, ext), origin)) { lo = hi; hi *= 2; }
         while (lo < hi - 1) {
           const mid = (lo + hi) >> 1;
-          if (await this.exists(dir + name(mid, ext))) lo = mid; else hi = mid;
+          if (await this.exists(dir + name(mid, ext), origin)) lo = mid; else hi = mid;
         }
         last = lo;
       }
       const pages = [];
-      for (let i = 1; i <= last; i++) pages.push({ url: dir + name(i, ext), headers: { Referer: ORIGIN + '/' } });
+      for (let i = 1; i <= last; i++) pages.push({ url: dir + name(i, ext), headers: { Referer: origin + '/' } });
       if (!pages.length) throw bad();
       return { pages };
     },
