@@ -143,6 +143,7 @@ class AppUpdater extends ChangeNotifier {
   static final instance = AppUpdater();
   static const _latestReleaseUrl =
       'https://api.github.com/repos/twobirdsfly/Hentai-Park/releases/latest';
+  static const _upstreamDisabled = true;
   static const _invalidInformation = '软件版本信息无效';
   static const _networkFailure = '无法检查软件更新，请检查网络后重试';
 
@@ -313,6 +314,9 @@ class AppUpdater extends ChangeNotifier {
 
   /// 注入的 read 与此保持一致：HTTP 404 返回 'null'，其他失败抛异常。
   static Future<String> _readOfficialRelease(String url) async {
+    // This custom build never contacts the upstream repository: no update
+    // check, no download. Updates come from the user's own releases.
+    if (_upstreamDisabled) return 'null';
     final response = await HttpService.instance.send(
       method: 'GET',
       url: url,

@@ -706,11 +706,11 @@ class AppSettings extends ChangeNotifier {
   set logMode(LogMode v) => _set('logMode', v.name);
 
   /// Check official plugins at launch; installing requires user confirmation.
-  bool get autoSourceUpdates => _get('autoSourceUpdates', true);
+  bool get autoSourceUpdates => _get('autoSourceUpdates', false);
   set autoSourceUpdates(bool v) => _set('autoSourceUpdates', v);
 
   /// Check the installed application's version at launch without downloading it.
-  bool get autoAppUpdates => _get('autoAppUpdates', true);
+  bool get autoAppUpdates => _get('autoAppUpdates', false);
   set autoAppUpdates(bool v) => _set('autoAppUpdates', v);
 
   String get ignoredAppUpdate => _get('ignoredAppUpdate', '');

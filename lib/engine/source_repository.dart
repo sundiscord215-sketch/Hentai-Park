@@ -63,16 +63,8 @@ class SourceRepository {
   final Future<String> Function(String url) _read;
 
   static Future<String> _download(String url) async {
-    final res = await HttpService.instance.send(method: 'GET', url: url);
-    if (!res.ok) {
-      throw SourceError(
-        'HTTP',
-        '仓库返回 HTTP {status}',
-        params: {'status': res.status},
-        status: res.status,
-      );
-    }
-    return res.text;
+    // This custom build never fetches plugins from the upstream repository.
+    throw SourceError('DISABLED', 'ปิดการดึงปลั๊กอินจากรีโปต้นฉบับแล้ว');
   }
 
   Future<SourceRepositoryIndex> fetch() async {
