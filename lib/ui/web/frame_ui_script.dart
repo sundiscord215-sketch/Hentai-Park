@@ -39,6 +39,7 @@ const frameUiScript = r'''
   if (isTop) {
     window.__pkCmd = '';
     window.__pkState = null;
+    dbgMap[location.host] = { h: location.host, vn: 0, s: 0, rs: -1, jw: 0, w: window.innerWidth, b: 0, c: 0, cv: 'top' };
     window.__pkPlay = function(){ var m = { pkfu: 1, dir: 'down', k: 'play' }; handle(m); down(m); };
     // Keep the host page invisible from the first paint; only the player frame is shown.
     try {

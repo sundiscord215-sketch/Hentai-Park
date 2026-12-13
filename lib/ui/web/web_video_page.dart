@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -123,6 +124,9 @@ class _WebVideoPageState extends State<WebVideoPage>
     unawaited(_load());
   }
   Timer? _poll;
+  final GlobalKey _webKey = GlobalKey();
+  int _autoTaps = 0;
+  DateTime? _tapClock;
   ModalRoute<dynamic>? _route;
   bool _visible = true;
   Future<void> _routeClosing = Future.value();
@@ -455,8 +459,37 @@ class _WebVideoPageState extends State<WebVideoPage>
     }
   }
 
+  /// Some players only start after a real touch. If nothing is playing a few
+  /// seconds after the player is found, send one genuine tap to the middle of
+  /// the video (at most twice), through Flutter's own pointer pipeline.
+  Future<void> _autoTap(Object? st) async {
+    if (_autoTaps >= 2 || _fullscreen) return;
+    final playing = st is Map && (st['paused'] == false || ((st['t'] as num? ?? 0) > 0));
+    if (playing) {
+      _autoTaps = 99;
+      return;
+    }
+    final now = DateTime.now();
+    _tapClock ??= now;
+    final wait = Duration(seconds: _autoTaps == 0 ? 5 : 9);
+    if (now.difference(_tapClock!) < wait) return;
+    final box = _webKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final pos = box.localToGlobal(box.size.center(Offset.zero));
+    _autoTaps++;
+    _tapClock = now;
+    final id = 7000 + _autoTaps;
+    GestureBinding.instance.handlePointerEvent(PointerAddedEvent(position: pos, pointer: id));
+    GestureBinding.instance.handlePointerEvent(PointerDownEvent(position: pos, pointer: id));
+    await Future<void>.delayed(const Duration(milliseconds: 70));
+    GestureBinding.instance.handlePointerEvent(PointerUpEvent(position: pos, pointer: id));
+    _log('hit', stage: 'complete', status: _autoTaps);
+  }
+
   void _startPoll(InAppWebViewController controller, InAppWebViewKeepAlive session) {
     _poll?.cancel();
+    _autoTaps = 0;
+    _tapClock = null;
     var ticks = 0;
     var mediaTries = 0;
     _srcLogged = false;
@@ -495,6 +528,7 @@ class _WebVideoPageState extends State<WebVideoPage>
         if (data is! Map) return;
         if (data['c'] == 'fs') _setFullscreen(!_fullscreen);
         final st = data['s'];
+        if (_policy?.frameUi == true) await _autoTap(st);
         if (st is! Map) return;
         final shown = st['ui'] == true;
         if (shown != _uiShown) setState(() => _uiShown = shown);
@@ -988,7 +1022,9 @@ class _WebVideoPageState extends State<WebVideoPage>
             fit: StackFit.expand,
             children: [
               if (policy != null && session != null)
-                InAppWebView(
+                KeyedSubtree(
+                  key: _webKey,
+                  child: InAppWebView(
                   key: ValueKey(session),
                   keepAlive: session,
                   webViewEnvironment: _environment,
@@ -1195,6 +1231,7 @@ class _WebVideoPageState extends State<WebVideoPage>
                   onExitFullscreen: (c) {
                     if (_active(c, session)) _setFullscreen(false);
                   },
+                ),
                 ),
               if (policy != null && policy.script != null && !_found && _error == null)
                 const Positioned.fill(
