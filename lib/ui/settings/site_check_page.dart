@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -83,6 +84,8 @@ class _SiteCheckPageState extends State<SiteCheckPage> {
   Stopwatch _sw = Stopwatch();
   int? _loadMs;
   int? _firstMediaMs;
+  bool _played = false;
+  final _frameHosts = <String>{};
 
   String get _mobileUa => '${HttpService.instance.userAgent}';
 
@@ -380,6 +383,8 @@ class _SiteCheckPageState extends State<SiteCheckPage> {
     _resources = 0;
     _loadMs = null;
     _firstMediaMs = null;
+    _played = false;
+    _frameHosts.clear();
     _sw = Stopwatch()..start();
     _done = Completer<void>();
     _left = 45;
@@ -407,8 +412,53 @@ class _SiteCheckPageState extends State<SiteCheckPage> {
 var fr=[].map.call(document.querySelectorAll('iframe'),function(f){return (f.src||f.getAttribute('data-src')||'').split('?')[0].slice(0,120)});
 var vs=[].map.call(document.querySelectorAll('video'),function(v){return {src:(v.currentSrc||v.src||'').split('?')[0].slice(0,120),paused:v.paused,ready:v.readyState,w:v.videoWidth}});
 var big=0;[].forEach.call(document.querySelectorAll('div,a'),function(e){var s=getComputedStyle(e);if(s.position==='fixed'&&parseInt(s.zIndex||0)>1000&&e.offsetWidth>innerWidth*0.5&&e.offsetHeight>innerHeight*0.5)big++;});
-return JSON.stringify({fr:fr,vs:vs,big:big,fs:!!document.fullscreenEnabled,jw:typeof window.jwplayer,vjs:typeof window.videojs,hls:typeof window.Hls,ua:navigator.userAgent,title:document.title.slice(0,60)});
+var ph={};try{performance.getEntriesByType('resource').forEach(function(r){try{var h=new URL(r.name).hostname.split('.').slice(-2).join('.');ph[h]=(ph[h]||0)+1}catch(e){}})}catch(e){}
+return JSON.stringify({ph:ph,fr:fr,vs:vs,big:big,fs:!!document.fullscreenEnabled,jw:typeof window.jwplayer,vjs:typeof window.videojs,hls:typeof window.Hls,ua:navigator.userAgent,title:document.title.slice(0,60)});
 }catch(e){return JSON.stringify({err:String(e)})}})()''';
+
+  static const _hookJs = r'''(function(){try{
+if(window.__sc)return;window.__sc=1;
+function L(t,u){try{console.log('__sc:'+t+':'+String(u).split('?')[0].split('#')[0].slice(0,160)+'@'+location.host)}catch(e){}}
+var xo=XMLHttpRequest.prototype.open;
+XMLHttpRequest.prototype.open=function(m,u){try{L('x',new URL(u,location.href).href)}catch(e){}return xo.apply(this,arguments)};
+var f=window.fetch;
+if(f)window.fetch=function(i){try{L('f',new URL(typeof i==='string'?i:i.url,location.href).href)}catch(e){}return f.apply(this,arguments)};
+document.addEventListener('loadstart',function(e){var t=e.target;if(t&&(t.tagName==='VIDEO'||t.tagName==='AUDIO'))L('m',t.currentSrc||t.src||'(blob)')},true);
+document.addEventListener('play',function(e){L('p',(e.target&&e.target.currentSrc)||'')},true);
+L('h','frame');
+}catch(e){}})();''';
+
+  void _onHook(String msg) {
+    // Format: __sc:<type>:<url>@<frame host>
+    final body = msg.substring(5);
+    final t = body.isEmpty ? '' : body[0];
+    final at = body.lastIndexOf('@');
+    final frame = at > 0 ? body.substring(at + 1) : '';
+    final url = at > 2 ? body.substring(2, at) : '';
+    if (frame.isNotEmpty && _frameHosts.length < 20) _frameHosts.add(frame);
+    if (t == 'p') {
+      _played = true;
+      return;
+    }
+    if (t == 'h') return;
+    final u = Uri.tryParse(url);
+    if (u != null && u.host.isNotEmpty) {
+      _resources++;
+      final d = _domain(u.host);
+      _hostCount[d] = (_hostCount[d] ?? 0) + 1;
+      final k = _kind(u.path);
+      _kindCount[k] = (_kindCount[k] ?? 0) + 1;
+    }
+    final isMediaUrl = u != null &&
+        RegExp(r'\.(m3u8|mp4|webm|mpd)$', caseSensitive: false).hasMatch(u.path);
+    if (t == 'm' || isMediaUrl) {
+      final label = t == 'm' ? '[ตัวเล่นวิดีโอ] $url' : url;
+      if (!_media.contains(label) && _media.length < 12) {
+        _media.add(label);
+        _firstMediaMs ??= _sw.elapsedMilliseconds;
+      }
+    }
+  }
 
   void _onResource(LoadedResource res) {
     final u = Uri.tryParse(res.url?.toString() ?? '');
@@ -473,7 +523,8 @@ return JSON.stringify({fr:fr,vs:vs,big:big,fs:!!document.fullscreenEnabled,jw:ty
     b.writeln('== 3. ในเว็บวิว (45 วินาทีหรือจนกดสรุป) ==');
     b.writeln('โหลดหน้าเสร็จใน: ${_loadMs == null ? 'ไม่เสร็จ' : '$_loadMs ms'}');
     b.writeln('เจอลิงก์วิดีโอครั้งแรกที่: ${_firstMediaMs == null ? 'ไม่เจอ (ไม่ได้กดเล่น หรือโหลดแบบซ่อน)' : '$_firstMediaMs ms'}');
-    b.writeln('คำขอย่อยทั้งหมด: $_resources');
+    b.writeln('คำขอ XHR/fetch ที่จับได้ในทุกเฟรม: $_resources; เกิดการกดเล่นวิดีโอจริง: ${_played ? 'ใช่' : 'ไม่'}');
+    b.writeln('เฟรมที่ทำงาน (โดเมน): ${_frameHosts.isEmpty ? '-' : _frameHosts.join(', ')}');
     if (_kindCount.isNotEmpty) {
       b.writeln('แยกตามชนิด: ${_kindCount.entries.map((e) => '${e.key} ${e.value}').join(', ')}');
     }
@@ -497,6 +548,15 @@ return JSON.stringify({fr:fr,vs:vs,big:big,fs:!!document.fullscreenEnabled,jw:ty
       }
     }
     if (probe.isNotEmpty && probe['err'] == null) {
+      final ph = probe['ph'];
+      if (ph is Map && ph.isNotEmpty) {
+        final es = ph.entries.toList()
+          ..sort((a, b) => (b.value as num).compareTo(a.value as num));
+        b.writeln('ทรัพยากรของเพจหลัก (Performance API) แยกโดเมน:');
+        for (final e in es.take(10)) {
+          b.writeln('  ${e.key}  ×${e.value}${_isAd('${e.key}') ? '  ← น่าจะโฆษณา/ติดตาม (เดา)' : ''}');
+        }
+      }
       b.writeln('หัวข้อหน้า: ${probe['title']}');
       b.writeln('ตัวเล่นใน JS: jwplayer=${probe['jw']}, videojs=${probe['vjs']}, Hls=${probe['hls']}');
       b.writeln('เต็มจอได้ (fullscreenEnabled): ${probe['fs']}');
@@ -594,6 +654,16 @@ return JSON.stringify({fr:fr,vs:vs,big:big,fs:!!document.fullscreenEnabled,jw:ty
               child: InAppWebView(
                 key: ValueKey(_webUri),
                 initialUrlRequest: URLRequest(url: WebUri.uri(_webUri!)),
+                initialUserScripts: UnmodifiableListView([
+                  UserScript(
+                    source: _hookJs,
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                    forMainFrameOnly: false,
+                  ),
+                ]),
+                onConsoleMessage: (_, m) {
+                  if (m.message.startsWith('__sc:')) _onHook(m.message);
+                },
                 initialSettings: InAppWebViewSettings(
                   userAgent: _mobileUa,
                   incognito: !Platform.isAndroid,
