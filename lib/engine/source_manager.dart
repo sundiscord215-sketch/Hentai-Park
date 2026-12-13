@@ -330,7 +330,23 @@ abstract class _SourceRegistry extends ChangeNotifier {
       _builtinKeys.add(key);
       // A missing installed script may require a different version from the bundle.
       // Keep its record intact until the user explicitly restores or updates it.
-      if (_sources.containsKey(key)) continue;
+      final installed = _sources[key];
+      if (installed != null) {
+        // Bundled sources follow the app: a newer bundled version replaces the installed copy
+        // (settings and data are kept). Nothing is fetched from the network.
+        if (installed.origin == 'builtin' &&
+            _newerVersion(version, installed.version)) {
+          final bundled = await rootBundle.loadString(
+            'assets/sources/${e['file']}',
+          );
+          await _scriptFile(key).writeAsString(bundled);
+          installed
+            ..version = version
+            ..sha256 = sha256Hex(bundled);
+          _manifestCache.remove(key);
+        }
+        continue;
+      }
       final file = _scriptFile(key);
       final code = await rootBundle.loadString('assets/sources/${e['file']}');
       final hash = sha256Hex(code);
@@ -347,6 +363,17 @@ abstract class _SourceRegistry extends ChangeNotifier {
     _saveRegistry();
     await _registry.flush();
     await _manifestStore.flush();
+  }
+
+  static bool _newerVersion(String a, String b) {
+    List<int> parts(String v) =>
+        v.split('.').map((x) => int.tryParse(x) ?? 0).toList();
+    final x = parts(a), y = parts(b);
+    for (var i = 0; i < 4; i++) {
+      final p = i < x.length ? x[i] : 0, q = i < y.length ? y[i] : 0;
+      if (p != q) return p > q;
+    }
+    return false;
   }
 
   Future<void> loadAll() async {
