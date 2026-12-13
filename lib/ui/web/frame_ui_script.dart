@@ -120,7 +120,9 @@ const frameUiScript = r'''
       (back ? '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/>' : '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/>') +
       '<text x="12" y="15.5" text-anchor="middle" font-size="8" font-weight="700" fill="#F2F2F7" stroke="none" font-family="sans-serif">10</text></svg>';
   }
+  function hasSrc(){ var v = video(); return !!v && !!(v.currentSrc || v.src) && v.readyState > 0; }
   function setShown(on){
+    if (on && !hasSrc()) on = false;
     shown = on;
     ui.box.style.opacity = on ? '1' : '0';
     ui.box.style.visibility = on ? 'visible' : 'hidden';
@@ -205,6 +207,7 @@ const frameUiScript = r'''
         build();
       }
       var ready = !!v && v.readyState >= 3;
+      if (!hasSrc() && shown) setShown(false);
       ui.spin.style.display = ready ? 'none' : 'block';
       if (v) {
         if (!drag) {
@@ -225,5 +228,27 @@ const frameUiScript = r'''
     } catch (e) {}
   }
   setInterval(tick, 400);
+  var coverN = 0, coverDone = false;
+  function cover(){
+    try {
+      if (coverDone || coverN > 40) return;
+      if (typeof window.startPlayEmbed !== 'function' || typeof window.startActualPlayback !== 'function') return;
+      coverN++;
+      var st = document.createElement('style');
+      st.textContent = '#vast-ad-overlay{display:none!important}';
+      (document.head || document.documentElement).appendChild(st);
+      var orig = window.startActualPlayback;
+      window.startActualPlayback = function(){
+        var ab = document.getElementById('sv-ab');
+        if (ab) { window.isPlayerStarted = true; try { window.showServers(); } catch (e) {} ab.click(); }
+        else { orig(); }
+      };
+      window.showVastAd = function(){ window.startActualPlayback(); };
+      coverDone = true;
+      emit('dbg', { h: location.host, cover: 1 });
+      setTimeout(function(){ try { window.startPlayEmbed(); } catch (e) {} }, 300);
+    } catch (e) {}
+  }
+  setInterval(cover, 300);
 })();
 ''';

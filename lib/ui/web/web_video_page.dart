@@ -407,6 +407,7 @@ class _WebVideoPageState extends State<WebVideoPage>
           !RegExp(r'^/(?:tv|mv|movie)/[^/]+(?:/[^/]+)?/?$').hasMatch(uri.path)) {
         return null;
       }
+      _log('hit', stage: 'rewrite', uri: uri);
       final referer = policy.referer ?? '${policy.url.scheme}://${policy.url.host}/';
       final res = await Dio().getUri<String>(
         uri,
@@ -425,6 +426,7 @@ class _WebVideoPageState extends State<WebVideoPage>
       );
       var html = res.data ?? '';
       if (!html.contains('showVastAd') || !html.contains('startPlayEmbed')) {
+        _log('missing', stage: 'rewrite', uri: uri);
         return null;
       }
       const inject =
@@ -448,6 +450,7 @@ class _WebVideoPageState extends State<WebVideoPage>
         data: Uint8List.fromList(utf8.encode(html)),
       );
     } catch (_) {
+      _log('blocked', stage: 'rewrite');
       return null;
     }
   }
