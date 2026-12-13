@@ -48,23 +48,6 @@ const frameUiScript = r'''
       (document.head || document.documentElement).appendChild(hide);
       setTimeout(function(){ try { hide.remove(); } catch (e) {} }, 25000);
     } catch (e) {}
-    // Small on-screen diagnostics while nothing plays yet (what each frame sees).
-    setInterval(function(){
-      try {
-        var st = window.__pkState, ok = st && st.rs >= 3;
-        var el = document.getElementById('__pkdbg');
-        if (ok) { if (el) el.remove(); return; }
-        if (!document.body) return;
-        if (!el) {
-          el = document.createElement('div'); el.id = '__pkdbg';
-          el.style.cssText = 'position:fixed;left:4px;bottom:2px;right:4px;z-index:2147483647;font:9px/1.3 monospace;color:#9f9;background:rgba(0,0,0,.55);pointer-events:none;white-space:pre-wrap;';
-          document.body.appendChild(el);
-        }
-        var lines = [], me = { h: location.host, vn: document.getElementsByTagName('video').length };
-        for (var k in dbgMap) { var x = dbgMap[k]; lines.push(x.h.replace(/^www\./, '').slice(0, 22) + ' v' + x.vn + ' s' + x.s + ' r' + x.rs + ' jw' + x.jw + ' w' + x.w + ' b' + x.b + ' c' + x.c + (x.cv ? ' cv' + x.cv : '') + (x.x ? ' ' + x.x : '')); }
-        el.textContent = lines.slice(0, 5).join('\n');
-      } catch (e) {}
-    }, 1000);
   }
 
   // ---------- the frame that owns the video ----------

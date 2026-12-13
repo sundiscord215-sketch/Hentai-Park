@@ -126,7 +126,9 @@ class _WebVideoPageState extends State<WebVideoPage>
   Timer? _poll;
   final GlobalKey _webKey = GlobalKey();
   int _autoTaps = 0;
+  bool _veil = true;
   DateTime? _tapClock;
+  DateTime? _lastTap;
   ModalRoute<dynamic>? _route;
   bool _visible = true;
   Future<void> _routeClosing = Future.value();
@@ -463,21 +465,21 @@ class _WebVideoPageState extends State<WebVideoPage>
   /// seconds after the player is found, send one genuine tap to the middle of
   /// the video (at most twice), through Flutter's own pointer pipeline.
   Future<void> _autoTap(Object? st) async {
-    if (_autoTaps >= 2 || _fullscreen) return;
     final playing = st is Map && (st['paused'] == false || ((st['t'] as num? ?? 0) > 0));
-    if (playing) {
-      _autoTaps = 99;
-      return;
-    }
     final now = DateTime.now();
     _tapClock ??= now;
-    final wait = Duration(seconds: _autoTaps == 0 ? 5 : 9);
-    if (now.difference(_tapClock!) < wait) return;
+    if (_veil && (playing || now.difference(_tapClock!) > const Duration(seconds: 25))) {
+      if (mounted) setState(() => _veil = false);
+    }
+    if (playing) _autoTaps = 99;
+    if (_autoTaps >= 2 || _fullscreen) return;
+    final wait = Duration(seconds: _autoTaps == 0 ? 3 : 8);
+    if (_autoTaps == 0 ? now.difference(_tapClock!) < wait : now.difference(_lastTap ?? _tapClock!) < wait) return;
     final box = _webKey.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return;
     final pos = box.localToGlobal(box.size.center(Offset.zero));
     _autoTaps++;
-    _tapClock = now;
+    _lastTap = now;
     final id = 7000 + _autoTaps;
     GestureBinding.instance.handlePointerEvent(PointerAddedEvent(position: pos, pointer: id));
     GestureBinding.instance.handlePointerEvent(PointerDownEvent(position: pos, pointer: id));
@@ -490,6 +492,8 @@ class _WebVideoPageState extends State<WebVideoPage>
     _poll?.cancel();
     _autoTaps = 0;
     _tapClock = null;
+    _lastTap = null;
+    _veil = true;
     var ticks = 0;
     var mediaTries = 0;
     _srcLogged = false;
@@ -1232,6 +1236,15 @@ class _WebVideoPageState extends State<WebVideoPage>
                     if (_active(c, session)) _setFullscreen(false);
                   },
                 ),
+                ),
+              if (policy != null && policy.frameUi && _found && _veil && _error == null && !_fullscreen)
+                const Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: Colors.black,
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  ),
                 ),
               if (policy != null && policy.script != null && !_found && _error == null)
                 const Positioned.fill(
