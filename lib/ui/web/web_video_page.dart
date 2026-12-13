@@ -437,12 +437,8 @@ class _WebVideoPageState extends State<WebVideoPage>
       }
       const inject =
           '<style>#vast-ad-overlay{display:none!important}</style>'
-          '<script>(function(){var orig=window.startActualPlayback;'
-          'window.startActualPlayback=function(){'
-          'var ab=document.getElementById("sv-ab");'
-          'if(ab){window.isPlayerStarted=true;try{showServers();}catch(e){}ab.click();}'
-          'else if(orig){orig();}};'
-          'window.showVastAd=function(){window.startActualPlayback();};'
+          '<script>(function(){'
+          'window.showVastAd=function(){try{window.startActualPlayback();}catch(e){}};'
           'setTimeout(function(){try{startPlayEmbed();}catch(e){}},300);})();</script>';
       final end = html.lastIndexOf(RegExp('</body>', caseSensitive: false));
       html = end < 0

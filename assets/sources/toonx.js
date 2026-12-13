@@ -38,6 +38,8 @@
     { key: 'type', label: 'ประเภท', type: 'select', default: '', values: ZTYPES },
     { key: 'genre', label: 'แท็ก (รวมกับ Adult)', type: 'multi',
       values: ZGENRES.map((g) => ({ value: g, label: label(g) })) },
+    { key: 'bl', label: 'เรื่อง BL / เกย์', type: 'select', default: '',
+      values: [{ value: '', label: 'แสดง' }, { value: 'hide', label: 'ซ่อน' }] },
   ];
   /** Works listed on toonz.to carry ids like z~manhwa~slug; Toonx's own are plain slugs. */
   const parseId = (value) => {
@@ -54,7 +56,7 @@
   };
 
   Park.register({
-    key: 'toonx', name: 'Toonz Adult', version: '0.1.0', minAppVersion: '0.9.2',
+    key: 'toonx', name: 'Toonz Adult', version: '0.1.1', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#EF4444',
     description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (หมวด Adult ของ toonz.to)',
     homepage: ORIGIN, language: 'en',
@@ -133,6 +135,30 @@
       return items;
     },
 
+    /** Slugs of every work tagged yaoi (the site has no "exclude tag" option), crawled once and kept for a while. */
+    async blSlugs() {
+      const now = Date.now();
+      if (this._bl && now - this._bl.at < 6 * 3600 * 1000) return this._bl.set;
+      const set = new Set();
+      let fresh = true;
+      for (let start = 1; start <= 61 && fresh; start += 4) {
+        const batch = await Promise.all([0, 1, 2, 3].map(async (i) => {
+          try { return this.zcards((await this.getHtml(`/genre/yaoi${start + i > 1 ? '?page=' + (start + i) : ''}`, ZORIGIN)).doc); } catch (_) { return []; }
+        }));
+        const before = set.size;
+        for (const list of batch) for (const c of list) set.add(c.id.split('~')[2]);
+        fresh = set.size > before;
+      }
+      if (set.size) this._bl = { at: now, set };
+      return set;
+    },
+
+    async hideBl(result, f) {
+      if (!f || f.bl !== 'hide' || !result || !Array.isArray(result.items)) return result;
+      const set = await this.blSlugs();
+      return { ...result, items: result.items.filter((x) => !set.has(String(x.id).split('~')[2])) };
+    },
+
     /** toonz.to browse pages take genres=a,b (all must match), so adult + tags works there. */
     async feedZB(f, n, genres, kw = '') {
       const types = f.type ? [f.type] : ['manhwa', 'manga'];
@@ -157,7 +183,7 @@
     async feedZ(options, n) {
       const f = options || {};
       const genres = (Array.isArray(f.genre) ? f.genre : f.genre ? [f.genre] : []).filter((g) => ZGENRES.includes(g));
-      if (genres.length) return this.feedZB(f, n, genres);
+      if (genres.length) return this.hideBl(await this.feedZB(f, n, genres), f);
       const sort = ZSORTS.some((x) => x.value === f.sort) ? f.sort : 'popular';
       const type = ZTYPES.some((x) => x.value === f.type) ? f.type : '';
       const q = [];
@@ -172,7 +198,7 @@
         throw e;
       }
       const items = this.zcards(doc);
-      return { items, page: n, hasNext: items.length >= 20 };
+      return this.hideBl({ items, page: n, hasNext: items.length >= 20 }, f);
     },
 
     async list(path, n) {
@@ -208,7 +234,7 @@
       const f = filters || {};
       const kw = String(keyword).trim();
       const genres = (Array.isArray(f.genre) ? f.genre : f.genre ? [f.genre] : []).filter((g) => ZGENRES.includes(g));
-      return kw || genres.length ? this.feedZB(f, n, genres, kw) : this.feedZ(f, n);
+      return kw || genres.length ? this.hideBl(await this.feedZB(f, n, genres, kw), f) : this.feedZ(f, n);
     },
 
     async detail(value) {
@@ -283,12 +309,18 @@
       if (!m) throw missing();
       const { origin } = parseId(workId);
       const dir = `${origin}/uploads/chapters/${m[1]}/${m[2]}/`;
-      const name = (i, ext) => String(i).padStart(3, '0') + '.' + ext;
+      // The site names page files differently per work and even per chapter: 001.jpg, 001.webp or 001-01.webp.
+      const pad = (i, w) => String(i).padStart(w, '0');
+      const styles = [(i, ext) => pad(i, 3) + '.' + ext, (i, ext) => '001-' + pad(i, 2) + '.' + ext];
+      let name = null;
       let ext = '';
-      for (const e of ['jpg', 'webp', 'png']) {
-        if (await this.exists(dir + name(1, e), origin)) { ext = e; break; }
+      for (const style of styles) {
+        for (const e of ['jpg', 'webp', 'png']) {
+          if (await this.exists(dir + style(1, e), origin)) { name = style; ext = e; break; }
+        }
+        if (name) break;
       }
-      if (!ext) throw missing();
+      if (!name) throw missing();
       const hint = Math.max(1, Number(m[3]));
       let last;
       if (await this.exists(dir + name(hint, ext), origin) && !(await this.exists(dir + name(hint + 1, ext), origin))) {

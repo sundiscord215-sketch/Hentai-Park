@@ -222,6 +222,26 @@ const frameUiScript = r'''
     } catch (e) {}
   }
   setInterval(tick, 400);
+  var tried = {}, lastSwitch = 0;
+  function failover(){
+    try {
+      var pe = document.getElementById('pop-error');
+      if (!pe) return;
+      var shown = pe.classList.contains('in') || getComputedStyle(pe).display === 'block';
+      if (!shown || Date.now() - lastSwitch < 4000) return;
+      var order = ['sv-s3', 'sv-sb', 'sv-ab', 'sv-d2'];
+      var pick = null;
+      for (var i = 0; i < order.length && !pick; i++) { var li = document.getElementById(order[i]); if (li && !tried[order[i]]) pick = li; }
+      if (!pick) { var all = document.querySelectorAll('.list-servers li.btn-sv'); for (var j = 0; j < all.length && !pick; j++) if (!tried[all[j].id]) pick = all[j]; }
+      if (!pick) return;
+      lastSwitch = Date.now();
+      tried[pick.id] = 1;
+      try { if (window.jQuery) window.jQuery('#pop-error').modal('hide'); } catch (e) {}
+      pe.style.display = 'none';
+      pick.click();
+    } catch (e) {}
+  }
+  setInterval(failover, 700);
   var coverN = 0, coverFn = false, coverClicks = 0, coverCode = '';
   function fire(el){
     try {
@@ -243,15 +263,16 @@ const frameUiScript = r'''
         var st = document.createElement('style');
         st.textContent = '#vast-ad-overlay{display:none!important}';
         (document.head || document.documentElement).appendChild(st);
-        var orig = window.startActualPlayback;
-        if (typeof orig === 'function') {
-          window.startActualPlayback = function(){
-            var ab = document.getElementById('sv-ab');
-            if (ab) { window.isPlayerStarted = true; try { window.showServers(); } catch (e) {} ab.click(); }
-            else { orig(); }
+        window.showVastAd = function(){ try { window.startActualPlayback(); } catch (e) {} };
+        // Remember which servers were tried (the page's own order is: main, OK, Abyss, GD).
+        ['loadMovieServer', 'loadServer', 'loadEpisodeServer'].forEach(function(fn){
+          var f0 = window[fn];
+          if (typeof f0 !== 'function') return;
+          window[fn] = function(){
+            for (var i = arguments.length - 1; i >= 0; i--) { if (typeof arguments[i] === 'string' && /^[a-z0-9]{2,3}$/i.test(arguments[i])) { tried['sv-' + arguments[i]] = 1; break; } }
+            return f0.apply(this, arguments);
           };
-          window.showVastAd = function(){ window.startActualPlayback(); };
-        }
+        });
         try { window.startPlayEmbed(); } catch (e) {}
       }
       var vis = cov && cov.offsetWidth > 0 && getComputedStyle(cov).display !== 'none' && getComputedStyle(cov).visibility !== 'hidden';
