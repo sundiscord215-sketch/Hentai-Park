@@ -403,7 +403,7 @@ class _WebVideoPageState extends State<WebVideoPage>
           (request.method ?? 'GET') != 'GET' ||
           uri.scheme != 'https' ||
           !hostInDomains(uri.host, {host}) ||
-          !RegExp(r'^/(?:tv|movie)/[^/]+(?:/[^/]+)?/?$').hasMatch(uri.path)) {
+          !RegExp(r'^/(?:tv|mv|movie)/[^/]+(?:/[^/]+)?/?$').hasMatch(uri.path)) {
         return null;
       }
       final referer = policy.referer ?? '${policy.url.scheme}://${policy.url.host}/';
@@ -428,8 +428,13 @@ class _WebVideoPageState extends State<WebVideoPage>
       }
       const inject =
           '<style>#vast-ad-overlay{display:none!important}</style>'
-          '<script>window.showVastAd=function(){startActualPlayback();};'
-          'setTimeout(function(){try{startPlayEmbed();}catch(e){}},300);</script>';
+          '<script>(function(){var orig=window.startActualPlayback;'
+          'window.startActualPlayback=function(){'
+          'var ab=document.getElementById("sv-ab");'
+          'if(ab){window.isPlayerStarted=true;try{showServers();}catch(e){}ab.click();}'
+          'else if(orig){orig();}};'
+          'window.showVastAd=function(){window.startActualPlayback();};'
+          'setTimeout(function(){try{startPlayEmbed();}catch(e){}},300);})();</script>';
       final end = html.lastIndexOf(RegExp('</body>', caseSensitive: false));
       html = end < 0
           ? html + inject

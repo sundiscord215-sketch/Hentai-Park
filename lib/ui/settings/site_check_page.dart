@@ -452,7 +452,11 @@ L('h','frame');
     final isMediaUrl = u != null &&
         RegExp(r'\.(m3u8|mp4|webm|mpd)$', caseSensitive: false).hasMatch(u.path);
     if (t == 'm' || isMediaUrl) {
-      final label = t == 'm' ? '[ตัวเล่นวิดีโอ] $url' : url;
+      final ad = RegExp(r'/ad-?(?:s|playlists?)?/', caseSensitive: false).hasMatch(url) ||
+          _isAd(u?.host ?? '');
+      final label = ad
+          ? '[โฆษณา] $url'
+          : (t == 'm' ? '[ตัวเล่นวิดีโอ] $url' : url);
       if (!_media.contains(label) && _media.length < 12) {
         _media.add(label);
         _firstMediaMs ??= _sw.elapsedMilliseconds;
@@ -487,7 +491,9 @@ L('h','frame');
   ) {
     final b = StringBuffer();
     final cf = http['cf'] == true;
+    // Only real stream links count: not ad playlists and not bare <video> elements.
     final directMedia = _media.where((u) {
+      if (!u.startsWith('https://')) return false;
       final h = Uri.tryParse(u)?.host ?? '';
       return !_isAd(h);
     }).toList();

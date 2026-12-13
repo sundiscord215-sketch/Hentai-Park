@@ -117,7 +117,7 @@
   })();`;
 
   Park.register({
-    key: 'overmovies', name: '4HD Movies', version: '0.1.4', minAppVersion: '0.13.6',
+    key: 'overmovies', name: '4HD Movies', version: '0.1.5', minAppVersion: '0.13.6',
     type: 'video', category: 'other', color: '#0EA5E9',
     description: 'หนังและซีรีส์พากย์ไทย/ซับไทย (4hd.me)',
     homepage: ORIGIN, language: 'th',
