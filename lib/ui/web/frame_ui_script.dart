@@ -60,7 +60,7 @@ const frameUiScript = r'''
           document.body.appendChild(el);
         }
         var lines = [], me = { h: location.host, vn: document.getElementsByTagName('video').length };
-        for (var k in dbgMap) { var x = dbgMap[k]; lines.push(x.h.replace(/^www\./, '').slice(0, 22) + ' v' + x.vn + ' s' + x.s + ' r' + x.rs + ' jw' + x.jw + ' w' + x.w + ' b' + x.b + ' c' + x.c); }
+        for (var k in dbgMap) { var x = dbgMap[k]; lines.push(x.h.replace(/^www\./, '').slice(0, 22) + ' v' + x.vn + ' s' + x.s + ' r' + x.rs + ' jw' + x.jw + ' w' + x.w + ' b' + x.b + ' c' + x.c + (x.cv ? ' cv' + x.cv : '')); }
         el.textContent = lines.slice(0, 5).join('\n');
       } catch (e) {}
     }, 1000);
@@ -196,7 +196,7 @@ const frameUiScript = r'''
       var child = bigChild();
       var vis = !!v && v.offsetWidth >= window.innerWidth * 0.6;
       var candidate = !child && bigEnough() && (vis || jw);
-      if (tickN % 4 === 1) emit('dbg', { h: location.host, vn: document.getElementsByTagName('video').length, s: v && (v.currentSrc || v.src) ? 1 : 0, rs: v ? v.readyState : -1, jw: jw ? 1 : 0, w: window.innerWidth, b: built ? 1 : 0, c: child ? 1 : 0 });
+      if (tickN % 4 === 1) emit('dbg', { h: location.host, vn: document.getElementsByTagName('video').length, s: v && (v.currentSrc || v.src) ? 1 : 0, rs: v ? v.readyState : -1, jw: jw ? 1 : 0, w: window.innerWidth, b: built ? 1 : 0, c: child ? 1 : 0, cv: coverCode });
       if (built && !candidate) {
         try { ui.layer.remove(); } catch (e) {}
         built = false; ui = {};
@@ -208,7 +208,7 @@ const frameUiScript = r'''
       }
       var ready = !!v && v.readyState >= 3;
       if (!hasSrc() && shown) setShown(false);
-      ui.spin.style.display = ready ? 'none' : 'block';
+      ui.spin.style.display = (ready || shown) ? 'none' : 'block';
       if (v) {
         if (!drag) {
           ui.cur.textContent = fmt(v.currentTime);
@@ -228,25 +228,47 @@ const frameUiScript = r'''
     } catch (e) {}
   }
   setInterval(tick, 400);
-  var coverN = 0, coverDone = false;
+  var coverN = 0, coverFn = false, coverClicks = 0, coverCode = '';
+  function fire(el){
+    try {
+      var r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function(t){
+        el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y }));
+      });
+    } catch (e) {}
+  }
   function cover(){
     try {
-      if (coverDone || coverN > 40) return;
-      if (typeof window.startPlayEmbed !== 'function' || typeof window.startActualPlayback !== 'function') return;
+      if (coverN > 60) return;
+      var hasFn = typeof window.startPlayEmbed === 'function';
+      var cov = document.querySelector('.embed-lazy-cover,[class*="lazy-cover"],[id*="lazy-cover"]');
+      if (!hasFn && !cov) return;
       coverN++;
-      var st = document.createElement('style');
-      st.textContent = '#vast-ad-overlay{display:none!important}';
-      (document.head || document.documentElement).appendChild(st);
-      var orig = window.startActualPlayback;
-      window.startActualPlayback = function(){
-        var ab = document.getElementById('sv-ab');
-        if (ab) { window.isPlayerStarted = true; try { window.showServers(); } catch (e) {} ab.click(); }
-        else { orig(); }
-      };
-      window.showVastAd = function(){ window.startActualPlayback(); };
-      coverDone = true;
-      emit('dbg', { h: location.host, cover: 1 });
-      setTimeout(function(){ try { window.startPlayEmbed(); } catch (e) {} }, 300);
+      if (hasFn && !coverFn) {
+        coverFn = true;
+        var st = document.createElement('style');
+        st.textContent = '#vast-ad-overlay{display:none!important}';
+        (document.head || document.documentElement).appendChild(st);
+        var orig = window.startActualPlayback;
+        if (typeof orig === 'function') {
+          window.startActualPlayback = function(){
+            var ab = document.getElementById('sv-ab');
+            if (ab) { window.isPlayerStarted = true; try { window.showServers(); } catch (e) {} ab.click(); }
+            else { orig(); }
+          };
+          window.showVastAd = function(){ window.startActualPlayback(); };
+        }
+        try { window.startPlayEmbed(); } catch (e) {}
+      }
+      var vis = cov && cov.offsetWidth > 0 && getComputedStyle(cov).display !== 'none' && getComputedStyle(cov).visibility !== 'hidden';
+      if (vis && coverClicks < 8) {
+        coverClicks++;
+        fire(cov);
+        var pb = cov.querySelector('button,svg,[class*="play"]');
+        if (pb) fire(pb);
+      }
+      coverCode = (hasFn ? 'F' : 'f') + (cov ? (vis ? 'V' : 'h') : 'x') + coverClicks;
+      emit('dbg', { h: location.host, cv: coverCode, vn: 0, s: 0, rs: -1, jw: 0, w: window.innerWidth, b: 0, c: 0 });
     } catch (e) {}
   }
   setInterval(cover, 300);
