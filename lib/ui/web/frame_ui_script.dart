@@ -124,6 +124,7 @@ const frameUiScript = r'''
   function setShown(on){
     if (on && !hasSrc()) on = false;
     shown = on;
+    if (ui.spin && on) ui.spin.style.display = 'none';
     ui.box.style.opacity = on ? '1' : '0';
     ui.box.style.visibility = on ? 'visible' : 'hidden';
     clearTimeout(hideTimer);
@@ -144,7 +145,7 @@ const frameUiScript = r'''
     (document.head || document.documentElement).appendChild(st);
     ui.layer = mk('div', 'position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:auto;background:transparent;-webkit-tap-highlight-color:transparent;font-family:sans-serif;');
     ui.layer.addEventListener('click', function(){ setShown(!shown); });
-    ui.spin = mk('div', 'position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border:4px solid rgba(255,255,255,.25);border-top-color:' + P + ';border-radius:50%;animation:__pkspin .9s linear infinite;pointer-events:none;display:none;');
+    ui.spin = mk('div', 'position:absolute;left:50%;top:50%;width:44px;height:44px;margin:0;box-sizing:border-box;translate:-50% -50%;border:4px solid rgba(255,255,255,.25);border-top-color:' + P + ';border-radius:50%;animation:__pkspin .9s linear infinite;pointer-events:none;display:none;');
     ui.layer.appendChild(ui.spin);
     ui.box = mk('div', 'position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;visibility:hidden;transition:opacity .2s;background:transparent;');
     var mid = mk('div', 'position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;gap:34px;');

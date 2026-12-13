@@ -1056,7 +1056,7 @@ class _WebVideoPageState extends State<WebVideoPage>
                     useOnDownloadStart: true,
                     disableDefaultErrorPage: true,
                     allowsInlineMediaPlayback: true,
-                    mediaPlaybackRequiresUserGesture: policy.script == null,
+                    mediaPlaybackRequiresUserGesture: policy.script == null && !policy.frameUi,
                   ),
                   shouldInterceptRequest: policy.rewritePlayer == null
                       ? null
