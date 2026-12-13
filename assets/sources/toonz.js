@@ -15,9 +15,13 @@
     'cultivation', 'dungeons', 'historical', 'psychological', 'tragedy', 'sports', 'josei', 'gender-bender', 'ecchi', 'full-color',
     'webtoon', 'reincarnation', 'mature', 'smut', 'hentai', 'adult'];
   const label = (slug) => slug.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const SORTS = [
+    { value: 'popular', label: 'ยอดนิยม' }, { value: 'trending', label: 'กำลังมาแรง' },
+    { value: 'top', label: 'คะแนนสูงสุด' }, { value: 'favorited', label: 'ถูกใจมากที่สุด' },
+  ];
   const FILTERS = [
-    { key: 'type', label: 'ประเภท', type: 'select', default: 'manhwa', values: TYPES },
-    { key: 'genre', label: 'หมวดหมู่ (เลือกแล้วจะไม่แยกประเภท)', type: 'select', default: '',
+    { key: 'sort', label: 'เรียงตาม', type: 'select', default: 'popular', values: SORTS },
+    { key: 'genre', label: 'หมวดหมู่', type: 'select', default: '',
       values: [{ value: '', label: 'ทั้งหมด' }, ...GENRES.map((g) => ({ value: g, label: label(g) }))] },
   ];
   const genreOf = (o) => (o && GENRES.includes(o.genre) ? o.genre : '');
@@ -35,19 +39,17 @@
   };
 
   Park.register({
-    key: 'toonz', name: 'Toonz', version: '0.0.3', minAppVersion: '0.9.2',
+    key: 'toonz', name: 'Toonz', version: '0.0.4', minAppVersion: '0.9.2',
     type: 'comic', category: 'other', color: '#8B5CF6',
     description: 'Manhwa / Manga ภาษาอังกฤษ (toonz.to)',
     homepage: ORIGIN, language: 'en',
     domains: ['toonz.to'],
     linkPatterns: ['https?://(?:www\\.)?toonz\\.to/(manga|manhwa)/([a-z0-9-]+)'],
     imageHeaders: { Referer: ORIGIN + '/' },
-    defaultFeed: 'popular',
+    defaultFeed: 'manhwa',
     feeds: [
-      { key: 'popular', label: 'ยอดนิยม', options: FILTERS },
-      { key: 'trending', label: 'กำลังมาแรง', options: FILTERS },
-      { key: 'top', label: 'คะแนนสูงสุด', options: FILTERS },
-      { key: 'favorited', label: 'ถูกใจมากที่สุด', options: FILTERS },
+      { key: 'manhwa', label: 'Manhwa', options: FILTERS },
+      { key: 'manga', label: 'Manga', options: FILTERS },
     ],
     searchHint: 'ค้นหาจากชื่อเรื่อง',
 
@@ -84,8 +86,9 @@
 
     async feed(key, { page: p = 1, options } = {}) {
       const n = page(p);
-      const type = typeOf(options);
-      const seg = { popular: 'most-popular', trending: 'trending', top: 'top-rated', favorited: 'most-favorited' }[key] || 'most-popular';
+      const type = key === 'manga' ? 'manga' : 'manhwa';
+      const sort = SORTS.some((x) => x.value === (options && options.sort)) ? options.sort : 'popular';
+      const seg = { popular: 'most-popular', trending: 'trending', top: 'top-rated', favorited: 'most-favorited' }[sort];
       const genre = genreOf(options);
       let doc;
       try {
@@ -102,13 +105,13 @@
         if (!m || RESERVED.has(m[2])) continue;
         const id = `${m[1]}~${m[2]}`;
         const entry = byId.get(id) || { id, title: '', cover: '', mediaKind: 'comic', language: 'en' };
-        const img = a.querySelector('img');
+        const img = a.querySelector('img') || (a.parentElement && a.parentElement.querySelector('img'));
         if (img && !entry.cover) entry.cover = absolute(img.getAttribute('src') || img.getAttribute('data-src'));
-        const t = text(a);
+        const t = text(a) || String(a.getAttribute('aria-label') || '').trim();
         if (t && !entry.title) entry.title = t;
         byId.set(id, entry);
       }
-      const items = [...byId.values()].filter((x) => x.title).map((x) => {
+      const items = [...byId.values()].filter((x) => x.title && (!genre || x.id.startsWith(type + '~'))).map((x) => {
         const slug = x.id.split('~')[1];
         // Links may end in a short random code that the cover file name leaves out.
         const base = slug.replace(/-[a-z0-9]{5}$/, '');
@@ -116,7 +119,7 @@
           || covers.byName.get(x.title.toLowerCase()) || absolute(`/uploads/covers/${base}_thumb.webp`);
         return { ...x, cover };
       });
-      return { items, page: n, hasNext: items.length >= 20 };
+      return { items, page: n, hasNext: byId.size >= 20 };
     },
 
     async search({ keyword = '', page: p = 1 } = {}) {

@@ -48,7 +48,7 @@
   };
 
   Park.register({
-    key: 'toonx', name: 'Toonx', version: '0.0.2', minAppVersion: '0.9.2',
+    key: 'toonx', name: 'Toonx', version: '0.0.3', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#EF4444',
     description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (toonx.to + Adult ของ toonz.to)',
     homepage: ORIGIN, language: 'en',
@@ -76,9 +76,9 @@
         const m = /^\/comic\/([a-z0-9-]+)\/?$/.exec(a.getAttribute('href') || '');
         if (!m) continue;
         const entry = byId.get(m[1]) || { id: m[1], title: '', cover: '', mediaKind: 'comic', language: 'en' };
-        const img = a.querySelector('img');
+        const img = a.querySelector('img') || (a.parentElement && a.parentElement.querySelector('img'));
         if (img && !entry.cover) entry.cover = absolute(img.getAttribute('src') || img.getAttribute('data-src'));
-        const t = text(a);
+        const t = text(a) || String(a.getAttribute('aria-label') || '').trim();
         if (t && !entry.title) entry.title = t;
         byId.set(m[1], entry);
       }
@@ -128,9 +128,9 @@
         if (!m || RESERVED.has(m[2])) continue;
         const id = `z~${m[1]}~${m[2]}`;
         const entry = byId.get(id) || { id, title: '', cover: '', mediaKind: 'comic', language: 'en' };
-        const img = a.querySelector('img');
+        const img = a.querySelector('img') || (a.parentElement && a.parentElement.querySelector('img'));
         if (img && !entry.cover) entry.cover = absolute(img.getAttribute('src') || img.getAttribute('data-src'), ZORIGIN);
-        const t = text(a);
+        const t = text(a) || String(a.getAttribute('aria-label') || '').trim();
         if (t && !entry.title) entry.title = t;
         byId.set(id, entry);
       }

@@ -255,7 +255,7 @@
     {
       "key": "toonz",
       "name": "Toonz",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "minAppVersion": "0.9.2",
       "type": "comic",
       "category": "other",
@@ -285,7 +285,7 @@
     {
       "key": "toonx",
       "name": "Toonx",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "minAppVersion": "0.9.2",
       "type": "comic",
       "category": "doujin",
