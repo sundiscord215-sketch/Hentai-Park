@@ -584,74 +584,7 @@ L('h','frame');
 
   // ---------- UI ----------
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('เครื่องมือเช็กเว็บ'),
-        actions: [
-          if (_report.isNotEmpty)
-            IconButton(
-              tooltip: 'คัดลอกรายงาน',
-              icon: const Icon(Icons.copy_rounded),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: _report));
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('คัดลอกรายงานแล้ว')),
-                );
-              },
-            ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text(
-            'ใส่ลิงก์หน้าตอนหรือหน้าหนัง แอปจะตรวจและสรุปเป็นรายงานให้คัดลอก '
-            'รายงานไม่มีคุกกี้หรือโทเคน ลิงก์ตัดส่วนหลัง ? ออก และไม่ถูกส่งไปไหนเอง',
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _url,
-            enabled: !_running,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
-              labelText: 'ลิงก์ (https://…)',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: _running ? null : _run,
-                  child: const Text('เริ่มตรวจ'),
-                ),
-              ),
-              if (_webUri != null) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () {
-                      if (!(_done?.isCompleted ?? true)) _done?.complete();
-                    },
-                    child: Text('สรุปผลเลย ($_left)'),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          if (_phase.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(_phase),
-          ],
-          if (_webUri != null) ...[
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 340,
-              child: InAppWebView(
+  Widget _webView() => InAppWebView(
                 key: ValueKey(_webUri),
                 initialUrlRequest: URLRequest(url: WebUri.uri(_webUri!)),
                 initialUserScripts: UnmodifiableListView([
@@ -714,8 +647,91 @@ L('h','frame');
                     _webErrors.add('${_clean(req.url.toString())} → HTTP ${res.statusCode}');
                   }
                 },
-              ),
+              );
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('เครื่องมือเช็กเว็บ'),
+        actions: [
+          if (_report.isNotEmpty)
+            IconButton(
+              tooltip: 'คัดลอกรายงาน',
+              icon: const Icon(Icons.copy_rounded),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: _report));
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('คัดลอกรายงานแล้ว')),
+                );
+              },
             ),
+        ],
+      ),
+      body: _webUri != null
+          ? Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(_phase, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        onPressed: () {
+                          if (!(_done?.isCompleted ?? true)) _done?.complete();
+                        },
+                        child: Text('สรุปผลเลย ($_left)'),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(child: _webView()),
+              ],
+            )
+          : ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'ใส่ลิงก์หน้าตอนหรือหน้าหนัง แอปจะตรวจและสรุปเป็นรายงานให้คัดลอก '
+            'รายงานไม่มีคุกกี้หรือโทเคน ลิงก์ตัดส่วนหลัง ? ออก และไม่ถูกส่งไปไหนเอง',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _url,
+            enabled: !_running,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+              labelText: 'ลิงก์ (https://…)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: _running ? null : _run,
+                  child: const Text('เริ่มตรวจ'),
+                ),
+              ),
+              if (_webUri != null) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () {
+                      if (!(_done?.isCompleted ?? true)) _done?.complete();
+                    },
+                    child: Text('สรุปผลเลย ($_left)'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (_phase.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(_phase),
           ],
           if (_report.isNotEmpty) ...[
             const SizedBox(height: 16),
