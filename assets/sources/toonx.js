@@ -54,7 +54,7 @@
   };
 
   Park.register({
-    key: 'toonx', name: 'Toonx', version: '0.0.5', minAppVersion: '0.9.2',
+    key: 'toonx', name: 'Toonx', version: '0.0.6', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#EF4444',
     description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (toonx.to + Adult ของ toonz.to)',
     homepage: ORIGIN, language: 'en',
@@ -139,13 +139,13 @@
     },
 
     /** toonz.to browse pages take genres=a,b (all must match), so adult + tags works there. */
-    async feedZB(f, n, genres) {
+    async feedZB(f, n, genres, kw = '') {
       const types = f.type ? [f.type] : ['manhwa', 'manga'];
       const sort = f.sort === 'latest' ? 'latest' : 'popular';
       const lists = [];
       for (const t of types) {
         try {
-          const doc = (await this.getHtml(`/${t}/browse?genres=${['adult', ...genres].join(',')}&sort=${sort}&page=${n}`, ZORIGIN)).doc;
+          const doc = (await this.getHtml(`/${t}/browse?genres=${['adult', ...genres].join(',')}&sort=${sort}&page=${n}${kw ? '&search=' + encodeURIComponent(kw) : ''}`, ZORIGIN)).doc;
           lists.push(this.zcards(doc));
         } catch (e) {
           if (e && e.code === 'NOT_FOUND') lists.push([]); else throw e;
@@ -214,7 +214,8 @@
       const f = filters || {};
       if (f.feed === 'adult') {
         const kw = String(keyword).trim();
-        return kw ? this.searchZ(kw, n) : this.feedZ(f, n);
+        const genres = (Array.isArray(f.genre) ? f.genre : f.genre ? [f.genre] : []).filter((g) => ZGENRES.includes(g));
+        return kw || genres.length ? this.feedZB(f, n, genres, kw) : this.feedZ(f, n);
       }
       const sort = SORTS.some((x) => x.value === f.sort) ? f.sort : 'popular';
       const genre = GENRES.includes(f.genre) ? f.genre : '';
