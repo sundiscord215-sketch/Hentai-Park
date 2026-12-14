@@ -901,7 +901,8 @@ class _WebVideoPageState extends State<WebVideoPage>
             label: const Text('ตอนถัดไป'),
           ),
         ),
-        const SizedBox(width: 8),
+        if (WebVideoBatch.supports(widget.work.source)) const SizedBox(width: 8),
+        if (WebVideoBatch.supports(widget.work.source))
         IconButton.outlined(
           tooltip: 'ดาวน์โหลด',
           onPressed: _downloading ? null : _download,

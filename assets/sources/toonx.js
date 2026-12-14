@@ -56,7 +56,7 @@
   };
 
   Park.register({
-    key: 'toonx', name: 'Toonz Adult', version: '0.1.1', minAppVersion: '0.9.2',
+    key: 'toonx', name: 'Toonz Adult', version: '0.1.2', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#EF4444',
     description: 'คอมมิคผู้ใหญ่ภาษาอังกฤษ (หมวด Adult ของ toonz.to)',
     homepage: ORIGIN, language: 'en',
@@ -309,33 +309,39 @@
       if (!m) throw missing();
       const { origin } = parseId(workId);
       const dir = `${origin}/uploads/chapters/${m[1]}/${m[2]}/`;
-      // The site names page files differently per work and even per chapter: 001.jpg, 001.webp or 001-01.webp.
+      // The site names page files differently per work, per chapter and even per page: 001.webp, 001.jpg, or a page
+      // cut into pieces (001-01.webp, 001-02.webp ...). The page count in the chapter list is not reliable.
       const pad = (i, w) => String(i).padStart(w, '0');
-      const styles = [(i, ext) => pad(i, 3) + '.' + ext, (i, ext) => '001-' + pad(i, 2) + '.' + ext];
-      let name = null;
-      let ext = '';
-      for (const style of styles) {
-        for (const e of ['jpg', 'webp', 'png']) {
-          if (await this.exists(dir + style(1, e), origin)) { name = style; ext = e; break; }
+      const exts = ['webp', 'jpg', 'png'];
+      let lastExt = '';
+      const order = () => (lastExt ? [lastExt, ...exts.filter((e) => e !== lastExt)] : exts);
+      const probePage = async (p) => {
+        const P = pad(p, 3);
+        for (const e of order()) {
+          if (await this.exists(`${dir}${P}.${e}`, origin)) { lastExt = e; return [`${dir}${P}.${e}`]; }
         }
-        if (name) break;
-      }
-      if (!name) throw missing();
-      const hint = Math.max(1, Number(m[3]));
-      let last;
-      if (await this.exists(dir + name(hint, ext), origin) && !(await this.exists(dir + name(hint + 1, ext), origin))) {
-        last = hint;
-      } else {
-        let lo = 1, hi = 2;
-        while (hi < 2000 && await this.exists(dir + name(hi, ext), origin)) { lo = hi; hi *= 2; }
-        while (lo < hi - 1) {
-          const mid = (lo + hi) >> 1;
-          if (await this.exists(dir + name(mid, ext), origin)) lo = mid; else hi = mid;
+        for (const e of order()) {
+          if (await this.exists(`${dir}${P}-01.${e}`, origin)) {
+            lastExt = e;
+            const urls = [`${dir}${P}-01.${e}`];
+            for (let q = 2; q < 60 && await this.exists(`${dir}${P}-${pad(q, 2)}.${e}`, origin); q++) urls.push(`${dir}${P}-${pad(q, 2)}.${e}`);
+            return urls;
+          }
         }
-        last = lo;
-      }
+        return [];
+      };
       const pages = [];
-      for (let i = 1; i <= last; i++) pages.push({ url: dir + name(i, ext), headers: { Referer: origin + '/' } });
+      let misses = 0;
+      for (let p = 1; p <= 500 && misses < 2; p += 4) {
+        const batch = await Promise.all([0, 1, 2, 3].map((i) => probePage(p + i)));
+        for (const urls of batch) {
+          if (!urls.length) { misses++; continue; }
+          if (misses) { misses = 0; }
+          for (const url of urls) pages.push({ url, headers: { Referer: origin + '/' } });
+        }
+        if (batch[3] && !batch[3].length && batch[2] && !batch[2].length) break;
+      }
+      if (!pages.length) throw missing();
       if (!pages.length) throw bad();
       return { pages };
     },
