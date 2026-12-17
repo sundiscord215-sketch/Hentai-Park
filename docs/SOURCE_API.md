@@ -481,6 +481,12 @@ WorkItem 的全部字段，再加：
 - HLS 清单和 MPEG-TS 分段支持 PNG `roUd` 封装（原始或 zlib 压缩）；框架先解包再解析、校验或解密，解包后仍遵守清单 2 MiB、分段 32 MiB 的限制。插件继续返回 `format: 'hls'`，无需额外权限。
 - 播放时使用只绑定 `127.0.0.1` 的随机端口和随机令牌，通过有限 URL 注册表按需读取已验证的分段，关闭会话即取消请求。HLS 离线下载目前只支持 Android：逐段验证并保存 SHA-256，可恢复、可取消，MPEG-TS 最后由 Media3 封装为 MP4，fMP4 按顺序保存初始化段与媒体分片，完整成品才进入离线库。
 
+### 整站浏览：`siteBrowse`（自定义构建）
+
+- `siteBrowse: true`：打开作品时不进入详情页，而是在应用内的原站页面（`SourceWebPage`）打开 `detail(id).url`，使用该源自己的 Cookie 分区。插件自己不需要请求原站接口。
+- `siteDownloadVia: '<源 key>'`：原站页面工具栏出现下载按钮，把当前页面中的帖子编号交给该源（使用另一个账号）的详情页，由它的 `videos()` 解析并走应用的普通下载。
+- `exclusiveSession: true`：浏览器的站点 Cookie 由系统共享。该源的页面或登录页打开时，先清除该源声明站点的浏览器 Cookie，再恢复该源自己的 Cookie 罐，使同一站点的两个源（如 `x` 与 `xdl`）互不借用登录态。
+
 ### 应用内网页视频：`webVideo`
 
 网页播放器在独立临时会话内处理 Cloudflare 验证，只允许精确的 `challenges.cloudflare.com` 验证子框架，不开放其主框架导航。年龄确认仅在源声明域名内使用 `network.confirmation`，不将源规则用于外部播放器。无法自动完成时保留网页供用户处理；不会导入或导出播放器 Cookie。`CONFIRM_REQUIRED` 保留插件提示，通过应用内“去确认”页面完成手动处理并同步源会话；用户点击完成后不自动重放原操作。

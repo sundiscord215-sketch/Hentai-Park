@@ -571,6 +571,28 @@ class CookieStore {
     });
   }
 
+  /// For sources whose pages must run with only their own session: removes every cookie of the
+  /// source's sites from the shared browser store (another source may have left its login there),
+  /// then restores this partition's cookies. The partition's own jar is not touched.
+  Future<void> replaceBrowserSession(Uri uri, {required String partition}) async {
+    checkBrowserUri(uri, partition);
+    final acceptedGeneration = generation(partition);
+    await _serialize(partition, () async {
+      if (acceptedGeneration != generation(partition)) {
+        throw SourceError('CANCELLED', '浏览器会话已关闭');
+      }
+      trackBrowserUri(uri, partition);
+      if (!_webViewSupported) return;
+      final domains = domainsForPartition?.call(partition) ?? const <String>[];
+      await _clearBrowserCookies(
+        {uri},
+        const <String, ({String host, SerializableCookie value})>{},
+        domains,
+      );
+      await _restoreToWebView(uri, partition);
+    });
+  }
+
   Future<void> _restoreToWebView(Uri uri, String partition) async {
     trackBrowserUri(uri, partition);
     if (!_webViewSupported) return;

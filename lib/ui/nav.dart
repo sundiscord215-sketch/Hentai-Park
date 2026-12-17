@@ -25,6 +25,7 @@ import 'reader/reader_page.dart';
 import 'search/aggregate_search_page.dart';
 import 'search/reverse_search_page.dart';
 import 'search/source_link_search_page.dart';
+import 'web/source_web_page.dart';
 import 'search/source_search_page.dart';
 import 'settings/settings_sections.dart';
 import 'settings/source_settings_page.dart';
@@ -188,7 +189,29 @@ class Nav {
       }
       return;
     }
+    if (await _openSite(context, item.source, item.id)) return;
+    if (!context.mounted) return;
     await _pushWork(context, item, coverHeroTag, sequence);
+  }
+
+  /// Sources that are browsed as their real site (custom build): the plugin's `detail` gives the page address.
+  /// Returns true when the site page was opened.
+  static Future<bool> _openSite(
+    BuildContext context,
+    String source,
+    String id,
+  ) async {
+    final manifest = SourceManager.instance.manifest(source);
+    if (manifest?.browsesSite != true) return false;
+    try {
+      final detail = await SourceManager.instance.detail(source, id);
+      final url = Uri.tryParse(detail.url);
+      if (url == null || !context.mounted) return false;
+      await push(context, SourceWebPage(source: source, url: url));
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<void> _pushWork(
@@ -260,6 +283,8 @@ class Nav {
     String id, {
     SourceManager? sourceManager,
   }) async {
+    if (sourceManager == null && await _openSite(context, source, id)) return;
+    if (!context.mounted) return;
     final manager = sourceManager ?? SourceManager.instance;
     final resolved = await guarded(
       context,

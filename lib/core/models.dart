@@ -794,6 +794,16 @@ class SourceManifest {
   bool get supportsShortVideoMode =>
       category == SourceCategory.other && json['postShortVideos'] == true;
   bool get isPlayable => kind.isPlayable;
+
+  /// The source is browsed as its real site inside the app (custom build, e.g. X).
+  bool get browsesSite => json['siteBrowse'] == true;
+
+  /// Source key that downloads what the site page shows (a separate account), or ''.
+  String get siteDownloadVia =>
+      json['siteDownloadVia'] is String ? json['siteDownloadVia'] as String : '';
+
+  /// While this source's pages are open the shared browser store holds only its own session.
+  bool get exclusiveSession => json['exclusiveSession'] == true;
   bool get isLive => kind == MediaKind.video && category == SourceCategory.live;
 
   /// 聚合视频索引不提供媒体时，作品通过系统浏览器打开。

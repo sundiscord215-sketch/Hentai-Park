@@ -291,6 +291,26 @@
       "category": "doujin",
       "file": "toonx.js",
       "description": "คอมมิคผู้ใหญ่ภาษาอังกฤษ (หมวด Adult ของ toonz.to)"
+    },
+    {
+      "key": "x",
+      "name": "X (Twitter)",
+      "version": "0.1.0",
+      "minAppVersion": "0.13.6",
+      "type": "video",
+      "category": "other",
+      "file": "x.js",
+      "description": "ไถดูโพสต์และวิดีโอบน X ด้วยไอดีหลัก"
+    },
+    {
+      "key": "xdl",
+      "name": "X Download",
+      "version": "0.1.0",
+      "minAppVersion": "0.13.6",
+      "type": "video",
+      "category": "other",
+      "file": "xdl.js",
+      "description": "ไอดีลองสำหรับดึงไฟล์วิดีโอจากทวีต X"
     }
   ]
 }

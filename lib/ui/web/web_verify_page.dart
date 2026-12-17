@@ -205,12 +205,25 @@ class _WebVerifyPageState extends State<WebVerifyPage> {
           widget.url,
           if (account?.cookieUrl.isNotEmpty == true) account!.cookieUrl,
         };
+        final exclusive = SourceManager.instance
+                .manifest(widget.source)
+                ?.exclusiveSession ==
+            true;
+        var first = true;
         for (final url in urls) {
           if (!_sourceAllowed(url)) continue;
-          await CookieStore.instance.restoreToWebView(
-            Uri.parse(url),
-            partition: widget.source,
-          );
+          if (exclusive && first) {
+            await CookieStore.instance.replaceBrowserSession(
+              Uri.parse(url),
+              partition: widget.source,
+            );
+          } else {
+            await CookieStore.instance.restoreToWebView(
+              Uri.parse(url),
+              partition: widget.source,
+            );
+          }
+          first = false;
           if (!mounted || _sessionClosed) return;
         }
       }

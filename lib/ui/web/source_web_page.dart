@@ -11,6 +11,7 @@ import '../../engine/desktop_shutdown.dart';
 import '../../engine/domains.dart';
 import '../../engine/http_service.dart';
 import '../../engine/source_manager.dart';
+import '../nav.dart';
 import '../theme.dart';
 import '../widgets/error_view.dart';
 
@@ -68,10 +69,18 @@ class _SourceWebPageState extends State<SourceWebPage> {
     }
     try {
       CookieStore.instance.trackBrowserUri(widget.url, widget.source);
-      await CookieStore.instance.restoreToWebView(
-        widget.url,
-        partition: widget.source,
-      );
+      if (SourceManager.instance.manifest(widget.source)?.exclusiveSession ==
+          true) {
+        await CookieStore.instance.replaceBrowserSession(
+          widget.url,
+          partition: widget.source,
+        );
+      } else {
+        await CookieStore.instance.restoreToWebView(
+          widget.url,
+          partition: widget.source,
+        );
+      }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
       return;
@@ -97,14 +106,35 @@ class _SourceWebPageState extends State<SourceWebPage> {
     if (!opened && mounted) context.toast(tr('无法打开原站'));
   }
 
+  /// Hands the tweet that is open to the download source (a separate account) and opens its page.
+  Future<void> _download(String via) async {
+    final current = await _controller?.getUrl();
+    final text = (current ?? WebUri.uri(widget.url)).toString();
+    final match = RegExp(r'/status(?:es)?/(\d{5,25})').firstMatch(text);
+    if (match == null) {
+      if (mounted) context.toast('เปิดโพสต์ที่มีวิดีโอก่อน แล้วค่อยกดโหลด');
+      return;
+    }
+    if (!mounted) return;
+    await Nav.openRef(context, via, match.group(1)!);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final via =
+        SourceManager.instance.manifest(widget.source)?.siteDownloadVia ?? '';
     final name =
         SourceManager.instance.manifest(widget.source)?.name ?? widget.source;
     return Scaffold(
       appBar: AppBar(
         title: Text(_title.isEmpty ? name : _title, maxLines: 1),
         actions: [
+          if (via.isNotEmpty)
+            IconButton(
+              tooltip: 'โหลดวิดีโอ',
+              icon: const Icon(Icons.download_rounded),
+              onPressed: () => _download(via),
+            ),
           IconButton(
             tooltip: tr('刷新'),
             icon: const Icon(Icons.refresh_rounded),
