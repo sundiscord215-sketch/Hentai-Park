@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -14,6 +15,7 @@ import '../../engine/source_manager.dart';
 import '../nav.dart';
 import '../theme.dart';
 import '../widgets/error_view.dart';
+import 'x_quick_download.dart';
 
 /// 在应用内浏览插件声明域内的原站页面（如排行榜商品页），使用该源的 Cookie 分区。
 /// 离开声明域的链接不在此页打开，由用户选择是否交给系统浏览器。
@@ -178,7 +180,28 @@ class _SourceWebPageState extends State<SourceWebPage> {
                 userAgent: HttpService.instance.userAgent,
                 useShouldOverrideUrlLoading: true,
               ),
-              onWebViewCreated: (c) => _controller = c,
+              initialUserScripts: UnmodifiableListView([
+                if (via.isNotEmpty)
+                  UserScript(
+                    source: xDownloadButtonScript,
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
+                    forMainFrameOnly: true,
+                  ),
+              ]),
+              onWebViewCreated: (c) {
+                _controller = c;
+                if (via.isEmpty) return;
+                c.addJavaScriptHandler(
+                  handlerName: 'pkdl',
+                  callback: (args) async {
+                    final id = args.isEmpty ? '' : args.first.toString();
+                    if (!RegExp(r'^\d{5,25}$').hasMatch(id) || !mounted) {
+                      return 'err';
+                    }
+                    return quickDownloadTweet(context, via, id);
+                  },
+                );
+              },
               onTitleChanged: (_, title) {
                 if (mounted) setState(() => _title = title ?? '');
               },
