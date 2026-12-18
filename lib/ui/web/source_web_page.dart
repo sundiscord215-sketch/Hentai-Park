@@ -121,6 +121,23 @@ class _SourceWebPageState extends State<SourceWebPage> {
     await Nav.openRef(context, via, match.group(1)!);
   }
 
+  var _diagShown = false;
+
+  /// Runs the button script again after every page load (it guards against double install), then, a few
+  /// seconds later, checks that buttons appeared and says why when they did not (shown once).
+  Future<void> _injectButtons(InAppWebViewController c) async {
+    try {
+      await c.evaluateJavascript(source: xDownloadButtonScript);
+      await Future<void>.delayed(const Duration(seconds: 7));
+      if (!mounted || _closed || _diagShown) return;
+      final r = await c.evaluateJavascript(source: xDownloadButtonCheck);
+      if (r is String && r != 'ok' && mounted) {
+        _diagShown = true;
+        context.toast(r);
+      }
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     final via =
@@ -229,9 +246,10 @@ class _SourceWebPageState extends State<SourceWebPage> {
                 }
                 return NavigationActionPolicy.CANCEL;
               },
-              onLoadStop: (_, url) async {
+              onLoadStop: (c, url) async {
                 final uri = url?.uriValue;
                 if (uri == null || !_allowed(uri)) return;
+                if (via.isNotEmpty) unawaited(_injectButtons(c));
                 await CookieStore.instance.importFromWebView(
                   uri,
                   partition: widget.source,

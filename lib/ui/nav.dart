@@ -329,6 +329,14 @@ class Nav {
     if (SourceManager.instance.manifest(source)?.metadataOnly == true) {
       return push(context, SourcePage(sourceKey: source));
     }
+    final site = SourceManager.instance.manifest(source);
+    if (site?.browsesSite == true) {
+      // Custom build: a site-browsing source opens its real home page straight away (no shortcut list).
+      final home = Uri.tryParse(site!.homepage);
+      if (home != null && home.scheme == 'https') {
+        return push(context, SourceWebPage(source: source, url: home));
+      }
+    }
     if (SourceManager.instance.manifest(source)?.reverseSearchOnly == true) {
       return push(context, ReverseSearchPage(sourceKey: source));
     }
