@@ -1138,7 +1138,6 @@ class DownloadManager extends ChangeNotifier {
         },
       );
       final manifest = <Map<String, dynamic>>[];
-      final chapterId = chapter.id == '_' ? null : chapter.id;
       var next = 0;
       Future<void> worker() async {
         while (next < images.pages.length) {
