@@ -14,7 +14,6 @@ class Sections {
     'gomangax',
     'upmanga',
     'nekopost',
-    'toonz',
     'anifume',
     'overmovies',
   };

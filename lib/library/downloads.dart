@@ -1079,27 +1079,32 @@ class DownloadManager extends ChangeNotifier {
 
   Future<void> _runComic(DownloadTask t, CancelToken token) async {
     final sm = SourceManager.instance;
-    // Resolve every chapter first so the progress total is known up front.
-    final plans = <(Chapter, ChapterImages)>[];
-    for (final c
+    // Resolve and download one chapter at a time: finished chapters are ticked straight away,
+    // and a chapter whose page list cannot be fetched is skipped instead of failing the whole task.
+    t.total = 0;
+    t.done = 0;
+    final skipped = <String>[];
+    Object? lastSkipError;
+    for (final chapter
         in t.chapters.where((c) => !t.completed.contains(c.id)).toList()) {
       _checkRunning(t, token);
-      final chapterId = c.id == '_' ? null : c.id;
-      plans.add((
-        c,
-        await awaitCancelled(
+      final chapterId = chapter.id == '_' ? null : chapter.id;
+      final ChapterImages images;
+      try {
+        images = await awaitCancelled(
           sm.chapter(t.item.source, t.item.id, chapterId, cancelToken: token),
           token,
-        ),
-      ));
+        );
+      } catch (e) {
+        if (token.isCancelled) rethrow;
+        _checkRunning(t, token);
+        skipped.add(chapter.title);
+        lastSkipError = e;
+        continue;
+      }
       _checkRunning(t, token);
-    }
-    t.total = plans.fold(0, (n, e) => n + e.$2.pages.length);
-    t.done = 0;
-    if (plans.isEmpty) return;
-    _notifyProgress(t);
-    for (final (chapter, images) in plans) {
-      _checkRunning(t, token);
+      t.total += images.pages.length;
+      _notifyProgress(t);
       final dir = Directory(p.join(t.dir.path, safeFileName(chapter.id)));
       if (await FileSystemEntity.type(dir.path, followLinks: false) ==
           FileSystemEntityType.link) {
@@ -1209,6 +1214,16 @@ class DownloadManager extends ChangeNotifier {
       t.completed.add(chapter.id);
       if (await pending.exists()) await pending.delete();
       _save([t]);
+    }
+    if (skipped.isNotEmpty) {
+      final shown = skipped.take(5).join(', ');
+      final more = skipped.length > 5 ? ' +${skipped.length - 5}' : '';
+      final why = lastSkipError is SourceError
+          ? lastSkipError.friendly
+          : lastSkipError.toString();
+      throw _PartialDownload(
+        'ข้าม ${skipped.length} ตอนที่ดึงรายการภาพไม่ได้ ($shown$more): $why',
+      );
     }
   }
 
@@ -1580,4 +1595,12 @@ class DownloadManager extends ChangeNotifier {
       enqueue(item, chapters);
     }
   }
+}
+
+/// Some chapters finished, others could not be fetched; the finished ones stay ticked.
+class _PartialDownload implements Exception {
+  const _PartialDownload(this.message);
+  final String message;
+  @override
+  String toString() => message;
 }

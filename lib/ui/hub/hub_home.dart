@@ -38,7 +38,7 @@ const hubGroups = <HubGroup>[
     'manga',
     '漫画',
     Icons.auto_stories_outlined,
-    ['gomangax', 'upmanga', 'nekopost', 'toonz'],
+    ['gomangax', 'upmanga', 'nekopost'],
     ContentScope.all(),
     section: Section.general,
   ),
@@ -62,7 +62,7 @@ const hubGroups = <HubGroup>[
     'doujin',
     '同人志',
     Icons.menu_book_rounded,
-    ['doujinlc', 'mikudoujin', 'nekohentai', 'nhentai', 'ehentai', 'toonx'],
+    ['doujinlc', 'mikudoujin', 'nekohentai', 'nhentai', 'ehentai', 'toongod'],
     ContentScope.domain(SourceCategory.doujin),
   ),
   HubGroup(
