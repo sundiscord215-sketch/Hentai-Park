@@ -144,8 +144,20 @@ class _SourceWebPageState extends State<SourceWebPage> {
         SourceManager.instance.manifest(widget.source)?.siteDownloadVia ?? '';
     final name =
         SourceManager.instance.manifest(widget.source)?.name ?? widget.source;
-    return Scaffold(
-      appBar: AppBar(
+    final immersive = via.isNotEmpty;
+    return PopScope(
+      canPop: !immersive,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final c = _controller;
+        if (c != null && await c.canGoBack()) {
+          await c.goBack();
+        } else if (mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+      appBar: immersive ? null : AppBar(
         title: Text(_title.isEmpty ? name : _title, maxLines: 1),
         actions: [
           if (via.isNotEmpty)
@@ -175,7 +187,9 @@ class _SourceWebPageState extends State<SourceWebPage> {
               : const SizedBox(height: 3),
         ),
       ),
-      body: _failed
+      body: _wrap(
+        via,
+        _failed
           ? SourceErrorView(
               source: widget.source,
               error: SourceError('NETWORK', '浏览器请求失败'),
@@ -256,6 +270,73 @@ class _SourceWebPageState extends State<SourceWebPage> {
                 );
               },
             ),
+      ),
+    ),
+    );
+  }
+
+  /// Custom build, site sources with a download source (X): the page fills the screen; only a tiny floating
+  /// button remains, and it opens a menu with the actions the app bar used to hold.
+  Widget _wrap(String via, Widget child) {
+    if (via.isEmpty) return child;
+    return SafeArea(
+      child: Stack(
+        children: [
+          Positioned.fill(child: child),
+          if (_progress < 1 && !_failed)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(value: _progress, minHeight: 2),
+            ),
+          Positioned(
+            top: 2,
+            left: 2,
+            child: Material(
+              color: Colors.black54,
+              shape: const CircleBorder(),
+              child: PopupMenuButton<String>(
+                tooltip: 'เมนู',
+                padding: EdgeInsets.zero,
+                iconSize: 16,
+                constraints: const BoxConstraints(),
+                icon: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.more_horiz, size: 16, color: Colors.white),
+                ),
+                onSelected: (v) async {
+                  switch (v) {
+                    case 'back':
+                      final c = _controller;
+                      if (c != null && await c.canGoBack()) {
+                        await c.goBack();
+                      } else if (mounted) {
+                        Navigator.of(context).pop();
+                      }
+                    case 'reload':
+                      await _controller?.reload();
+                    case 'open':
+                      final current = await _controller?.getUrl();
+                      await _external(current?.uriValue ?? widget.url);
+                    case 'download':
+                      await _download(via);
+                    case 'exit':
+                      if (mounted) Navigator.of(context).pop();
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'back', child: Text('ย้อนกลับ')),
+                  PopupMenuItem(value: 'reload', child: Text('รีเฟรช')),
+                  PopupMenuItem(value: 'download', child: Text('โหลดโพสต์ที่เปิดอยู่')),
+                  PopupMenuItem(value: 'open', child: Text('เปิดในเบราว์เซอร์')),
+                  PopupMenuItem(value: 'exit', child: Text('ออกจากหน้า X')),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
