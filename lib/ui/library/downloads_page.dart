@@ -67,9 +67,9 @@ class DownloadsPageState extends State<DownloadsPage> {
   String _kind = 'all';
   String _status = 'all';
   // Custom build: the page is split into comics / series (anime, shows) / single videos.
-  String _kind = 'comic';
+  String _tab = 'comic';
 
-  static String _kindOf(DownloadTask t) =>
+  static String _tabOf(DownloadTask t) =>
       t.isVideo ? (t.chapters.length > 1 ? 'series' : 'video') : 'comic';
 
   Widget _kindTabs() => Padding(
@@ -81,8 +81,8 @@ class DownloadsPageState extends State<DownloadsPage> {
         ButtonSegment(value: 'series', label: Text('ซีรีส์/อนิเมะ')),
         ButtonSegment(value: 'video', label: Text('วิดีโอ')),
       ],
-      selected: {_kind},
-      onSelectionChanged: (v) => setState(() => _kind = v.first),
+      selected: {_tab},
+      onSelectionChanged: (v) => setState(() => _tab = v.first),
     ),
   );
 
@@ -208,21 +208,21 @@ class DownloadsPageState extends State<DownloadsPage> {
             final failures = dm.restoreFailures;
             final recordings = LiveRecordings.instance.tasks;
             final visibleTasks = tasks
-                .where((task) => _kindOf(task) == _kind)
+                .where((task) => _tabOf(task) == _tab)
                 .where((task) => _matches(task.item, task.uid))
                 .where(
                   (task) => _status == 'all' || task.status.name == _status,
                 )
                 .toList();
             final visibleGameTasks = gameTasks
-                .where((task) => _kind == 'comic')
+                .where((task) => _tab == 'comic')
                 .where((task) => _matches(task.item, task.item.uid))
                 .where(
                   (task) => _status == 'all' || task.status.name == _status,
                 )
                 .toList();
             final visibleRecordings = recordings
-                .where((task) => _kind == 'video')
+                .where((task) => _tab == 'video')
                 .where((task) => _matches(task.item, task.item.uid))
                 .toList();
             final visibleFailures = failures
