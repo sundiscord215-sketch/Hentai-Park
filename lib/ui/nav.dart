@@ -191,7 +191,47 @@ class Nav {
     }
     if (await _openSite(context, item.source, item.id)) return;
     if (!context.mounted) return;
+    if (await _openSingleVideo(context, item)) return;
+    if (!context.mounted) return;
     await _pushWork(context, item, coverHeroTag, sequence);
+  }
+
+  /// The detail page (bookmark, download, episodes) even for a single video that would otherwise play at once.
+  static Future<void> openWorkDetail(BuildContext context, WorkItem item) =>
+      _pushWork(context, item, null, null);
+
+  /// Custom build: a video with one episode plays straight away; series still open their detail page.
+  /// Uses the downloaded copy when there is one, so it also works offline.
+  static Future<bool> _openSingleVideo(
+    BuildContext context,
+    WorkItem item,
+  ) async {
+    final manager = SourceManager.instance;
+    final m = manager.manifest(item.source);
+    if (m?.isPlayable != true ||
+        m?.opensExternally == true ||
+        item.isSubscriptionPost ||
+        _short(item.source, item)) {
+      return false;
+    }
+    final task = DownloadManager.instance.task(item.uid);
+    final offline = DownloadManager.instance.offlineDetail(
+      item.source,
+      item.id,
+    );
+    if (offline != null && task?.isVideo == true) {
+      if (offline.videoEpisodes.length != 1) return false;
+      await openVideo(context, offline, downloadedOnly: true);
+      return true;
+    }
+    try {
+      final d = await manager.detail(item.source, item.id);
+      if (!context.mounted || d.videoEpisodes.length != 1) return false;
+      await openVideo(context, d);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Sources that are browsed as their real site (custom build): the plugin's `detail` gives the page address.

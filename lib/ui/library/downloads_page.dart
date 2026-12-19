@@ -66,6 +66,25 @@ class DownloadsPageState extends State<DownloadsPage> {
   int? _category;
   String _kind = 'all';
   String _status = 'all';
+  // Custom build: the page is split into comics / series (anime, shows) / single videos.
+  String _kind = 'comic';
+
+  static String _kindOf(DownloadTask t) =>
+      t.isVideo ? (t.chapters.length > 1 ? 'series' : 'video') : 'comic';
+
+  Widget _kindTabs() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+    child: SegmentedButton<String>(
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: 'comic', label: Text('การ์ตูน')),
+        ButtonSegment(value: 'series', label: Text('ซีรีส์/อนิเมะ')),
+        ButtonSegment(value: 'video', label: Text('วิดีโอ')),
+      ],
+      selected: {_kind},
+      onSelectionChanged: (v) => setState(() => _kind = v.first),
+    ),
+  );
 
   @override
   void initState() {
@@ -189,18 +208,21 @@ class DownloadsPageState extends State<DownloadsPage> {
             final failures = dm.restoreFailures;
             final recordings = LiveRecordings.instance.tasks;
             final visibleTasks = tasks
+                .where((task) => _kindOf(task) == _kind)
                 .where((task) => _matches(task.item, task.uid))
                 .where(
                   (task) => _status == 'all' || task.status.name == _status,
                 )
                 .toList();
             final visibleGameTasks = gameTasks
+                .where((task) => _kind == 'comic')
                 .where((task) => _matches(task.item, task.item.uid))
                 .where(
                   (task) => _status == 'all' || task.status.name == _status,
                 )
                 .toList();
             final visibleRecordings = recordings
+                .where((task) => _kind == 'video')
                 .where((task) => _matches(task.item, task.item.uid))
                 .toList();
             final visibleFailures = failures
@@ -232,6 +254,7 @@ class DownloadsPageState extends State<DownloadsPage> {
                     padding: EdgeInsets.symmetric(horizontal: 16),
                     child: SectionTabs(),
                   ),
+                _kindTabs(),
                 _toolbar(context),
                 if (!widget.standalone)
                 ContentScopeSelector(
@@ -734,6 +757,9 @@ class DownloadsPageState extends State<DownloadsPage> {
   };
 
   Future<void> _openTask(BuildContext context, DownloadTask task) {
+    if (task.isVideo && !task.isBundle && task.chapters.length == 1) {
+      return Nav.openWork(context, task.item);
+    }
     if (task.isVideo ||
         (!task.isBundle &&
             task.item.source != localSource &&
@@ -849,6 +875,9 @@ class _TaskTile extends StatelessWidget {
   Future<void> _open(BuildContext context) async {
     final t = DownloadManager.instance.task(task.uid);
     if (!context.mounted || t == null) return;
+    if (t.isVideo && !t.isBundle && t.chapters.length == 1) {
+      return Nav.openWork(context, t.item);
+    }
     if (t.isVideo ||
         (!t.isBundle &&
             t.item.source != localSource &&

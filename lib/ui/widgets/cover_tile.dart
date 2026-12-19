@@ -489,6 +489,15 @@ Future<void> showWorkActions(
               ),
             ),
             const Divider(height: 1),
+            if (SourceManager.instance.manifest(item.source)?.isPlayable == true)
+              ListTile(
+                leading: const Icon(Icons.info_outline_rounded),
+                title: const Text('รายละเอียด / โหลด'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Nav.openWorkDetail(context, item);
+                },
+              ),
             if (SourceManager.instance
                     .manifest(item.source)
                     ?.can('interaction') ==

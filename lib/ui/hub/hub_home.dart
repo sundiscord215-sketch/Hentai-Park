@@ -155,7 +155,15 @@ class _HubHomeState extends State<HubHome> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
+    // Swipe left / right on the home page to switch between the General and NSFW areas.
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v < -300) Sections.current.value = Section.nsfw;
+        if (v > 300) Sections.current.value = Section.general;
+      },
+      child: ColoredBox(
       color: HubStyle.bg,
       child: SafeArea(
         bottom: false,
@@ -248,6 +256,7 @@ class _HubHomeState extends State<HubHome> {
             );
           },
         ),
+      ),
       ),
     );
   }
