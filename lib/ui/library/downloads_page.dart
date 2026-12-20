@@ -33,6 +33,7 @@ import '../widgets/cover_tile.dart';
 import '../widgets/file_drop_region.dart';
 import '../widgets/platform_share.dart';
 import 'category_manage_page.dart';
+import 'download_progress.dart';
 import 'download_settings.dart';
 import 'exports_page.dart';
 import 'favorite_actions.dart';
