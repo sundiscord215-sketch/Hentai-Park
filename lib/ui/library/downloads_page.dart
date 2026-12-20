@@ -33,7 +33,6 @@ import '../widgets/cover_tile.dart';
 import '../widgets/file_drop_region.dart';
 import '../widgets/platform_share.dart';
 import 'category_manage_page.dart';
-import 'download_progress.dart';
 import 'download_settings.dart';
 import 'exports_page.dart';
 import 'favorite_actions.dart';
@@ -70,7 +69,7 @@ class DownloadsPageState extends State<DownloadsPage> {
   String _tab = 'comic';
 
   static String _tabOf(DownloadTask t) =>
-      t.isVideo ? (t.chapters.length > 1 ? 'series' : 'video') : 'comic';
+      t.isVideo ? (t.isSeries ? 'series' : 'video') : 'comic';
 
   Widget _kindTabs(Map<String, int> counts) {
     final scheme = Theme.of(context).colorScheme;
@@ -458,20 +457,6 @@ class DownloadsPageState extends State<DownloadsPage> {
           if (!_searching) _query.clear();
         }),
       ),
-      ListenableBuilder(
-        listenable: AppSettings.instance.watch(const {'downloadDisplay'}),
-        builder: (context, _) {
-          final grid = AppSettings.instance.downloadDisplay == 'grid';
-          return IconButton(
-            tooltip: tr(grid ? '切换为列表' : '切换为网格'),
-            icon: Icon(
-              grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
-            ),
-            onPressed: () =>
-                AppSettings.instance.downloadDisplay = grid ? 'list' : 'grid',
-          );
-        },
-      ),
       IconButton(
         tooltip: tr('筛选'),
         icon: const Icon(Icons.filter_list_rounded),
@@ -687,79 +672,36 @@ class DownloadsPageState extends State<DownloadsPage> {
     List<({String uid, String source})> failures,
     List<LiveRecording> recordings,
   ) {
-    final grid = AppSettings.instance.downloadDisplay == 'grid';
-    if (grid) {
-      final specialRows = <Widget>[
-        ...recordings.map((task) => RecordingTile(task: task)),
-        ...failures.map(
-          (failure) =>
-              _RestoreFailureTile(uid: failure.uid, source: failure.source),
-        ),
-        ...gameTasks.map((task) => GameDownloadTile(task: task)),
-      ];
-      final slivers = <Widget>[
-        if (specialRows.isNotEmpty)
-          SliverList.list(
-            children: [
-              for (var i = 0; i < specialRows.length; i++) ...[
-                if (i > 0) const Divider(indent: Gap.page, endIndent: Gap.page),
-                specialRows[i],
-              ],
+    final specialRows = <Widget>[
+      ...recordings.map((task) => RecordingTile(task: task)),
+      ...failures.map(
+        (failure) =>
+            _RestoreFailureTile(uid: failure.uid, source: failure.source),
+      ),
+      ...gameTasks.map((task) => GameDownloadTile(task: task)),
+    ];
+    final slivers = <Widget>[
+      if (specialRows.isNotEmpty)
+        SliverList.list(
+          children: [
+            for (var i = 0; i < specialRows.length; i++) ...[
+              if (i > 0) const Divider(indent: Gap.page, endIndent: Gap.page),
+              specialRows[i],
             ],
-          ),
-        if (tasks.isNotEmpty) _gridSliver(context, tasks),
-        const SliverToBoxAdapter(child: SizedBox(height: Gap.l)),
-      ];
-      return CustomScrollView(slivers: slivers);
-    }
-    return Column(
-      children: [
-        Expanded(
-          child: ReadableWidth(
-            child: ListView.separated(
-              padding: const EdgeInsets.only(bottom: Gap.l),
-              itemCount:
-                  recordings.length +
-                  failures.length +
-                  gameTasks.length +
-                  tasks.length,
-              separatorBuilder: (_, _) =>
-                  const Divider(indent: Gap.page, endIndent: Gap.page),
-              itemBuilder: (context, i) {
-                if (i < recordings.length) {
-                  return RecordingTile(task: recordings[i]);
-                }
-                i -= recordings.length;
-                if (i < failures.length) {
-                  return _RestoreFailureTile(
-                    uid: failures[i].uid,
-                    source: failures[i].source,
-                  );
-                }
-                i -= failures.length;
-                return i < gameTasks.length
-                    ? GameDownloadTile(task: gameTasks[i])
-                    : _TaskTile(
-                        task: tasks[i - gameTasks.length],
-                        selecting: _selectedDownloads.isNotEmpty,
-                        selected: _selectedDownloads.contains(
-                          tasks[i - gameTasks.length].uid,
-                        ),
-                        onToggle: () =>
-                            _toggleDownload(tasks[i - gameTasks.length].uid),
-                      );
-              },
-            ),
-          ),
+          ],
         ),
-      ],
-    );
+      if (tasks.isNotEmpty) _gridSliver(context, tasks),
+      const SliverToBoxAdapter(child: SizedBox(height: Gap.l)),
+    ];
+    return CustomScrollView(slivers: slivers);
   }
 
   Widget _gridSliver(BuildContext context, List<DownloadTask> tasks) {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final cols = gridColumnsFor(context, constraints.crossAxisExtent);
+        final cols = constraints.crossAxisExtent < 600
+            ? 2
+            : gridColumnsFor(context, constraints.crossAxisExtent);
         final width =
             (constraints.crossAxisExtent - Gap.page * 2 - (cols - 1) * Gap.m) /
             cols;
@@ -770,42 +712,18 @@ class DownloadsPageState extends State<DownloadsPage> {
               crossAxisCount: cols,
               crossAxisSpacing: Gap.m,
               mainAxisSpacing: Gap.l,
-              mainAxisExtent:
-                  width / 0.7 +
-                  cardTextExtent(
-                    context,
-                    items: tasks.map((t) => t.item),
-                    width: width,
-                    showSource: true,
-                  ),
+              mainAxisExtent: width * 1.5 + 62,
             ),
             delegate: SliverChildBuilderDelegate((context, index) {
               final task = tasks[index];
-              return CoverTile(
-                item: task.item,
-                aspect: 0.7,
-                coverFrame: (child) => DownloadCoverProgress(
-                  status: task.status,
-                  label: _statusLabel(task),
-                  progress: task.total > 0 ? task.progress : null,
-                  child: child,
-                ),
-                showSource: true,
-                onTap: () => _selectedDownloads.isNotEmpty
+              return _PosterCard(
+                task: task,
+                selecting: _selectedDownloads.isNotEmpty,
+                selected: _selectedDownloads.contains(task.uid),
+                onOpen: () => _selectedDownloads.isNotEmpty
                     ? _toggleDownload(task.uid)
                     : _openTask(context, task),
-                onTextTap: task.isBundle
-                    ? () => _openTask(context, task)
-                    : () => Nav.push(
-                        context,
-                        DetailPage(
-                          source: task.item.source,
-                          id: task.item.id,
-                          preview: task.item,
-                        ),
-                      ),
                 onLongPress: () => _toggleDownload(task.uid),
-                selected: _selectedDownloads.contains(task.uid),
               );
             }, childCount: tasks.length),
           ),
@@ -814,18 +732,11 @@ class DownloadsPageState extends State<DownloadsPage> {
     );
   }
 
-  String _statusLabel(DownloadTask task) => switch (task.status) {
-    DownloadStatus.queued => tr(
-      DownloadManager.instance.networkAllowed ? '等待下载' : '等待 Wi-Fi',
-    ),
-    DownloadStatus.running => tr(task.total > 0 ? '正在下载' : '准备中…'),
-    DownloadStatus.paused => tr('已暂停'),
-    DownloadStatus.done => tr('已完成'),
-    DownloadStatus.failed => tr('下载失败'),
-  };
-
   Future<void> _openTask(BuildContext context, DownloadTask task) {
-    if (task.isVideo && !task.isBundle && task.chapters.length == 1) {
+    if (task.isVideo &&
+        !task.isBundle &&
+        !task.isSeries &&
+        task.chapters.length == 1) {
       return Nav.openWork(context, task.item);
     }
     if (task.isVideo ||
@@ -849,6 +760,235 @@ class DownloadsPageState extends State<DownloadsPage> {
       task.item,
       null,
       downloadedOnly: !task.canReadWhileDownloading,
+    );
+  }
+}
+
+/// Poster-style download card: cover with a separate status button, count chip and progress edge.
+class _PosterCard extends StatelessWidget {
+  const _PosterCard({
+    required this.task,
+    required this.selecting,
+    required this.selected,
+    required this.onOpen,
+    required this.onLongPress,
+  });
+  final DownloadTask task;
+  final bool selecting, selected;
+  final VoidCallback onOpen, onLongPress;
+
+  static const _green = Color(0xFF4ADE80);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = task;
+    final done = t.status == DownloadStatus.done;
+    final failed = t.status == DownloadStatus.failed;
+    final running = t.status == DownloadStatus.running;
+    final accent = done ? _green : (failed ? c.error : c.primary);
+    final percent = (t.progress * 100).clamp(0, 100).round();
+    final subtitle = switch (t.status) {
+      DownloadStatus.done =>
+        t.bytes > 0 ? 'เสร็จแล้ว · ${formatBytes(t.bytes)}' : 'เสร็จแล้ว',
+      DownloadStatus.running =>
+        t.total > 0
+            ? (t.isVideo
+                  ? '$percent% · ${formatBytes(t.bytes)}'
+                  : '${t.done}/${t.total} หน้า')
+            : 'กำลังเตรียม…',
+      DownloadStatus.paused => 'หยุดชั่วคราว · $percent%',
+      DownloadStatus.queued =>
+        DownloadManager.instance.networkAllowed ? 'รอคิว' : 'รอ Wi-Fi',
+      DownloadStatus.failed => 'ล้มเหลว · แตะ ↻ เพื่อลองใหม่',
+    };
+    final totalCount = t.isVideo
+        ? (t.workEpisodes ?? t.chapters.length)
+        : t.chapters.length;
+    final chip = totalCount > 1
+        ? '${t.completed.length}/$totalCount ตอน'
+        : null;
+    final IconData? actionIcon = switch (t.status) {
+      DownloadStatus.done => Icons.check_rounded,
+      DownloadStatus.running => Icons.pause_rounded,
+      DownloadStatus.queued => Icons.pause_rounded,
+      DownloadStatus.paused => Icons.play_arrow_rounded,
+      DownloadStatus.failed => Icons.refresh_rounded,
+    };
+    VoidCallback? onAction = switch (t.status) {
+      DownloadStatus.done => null,
+      DownloadStatus.running ||
+      DownloadStatus.queued => () => DownloadManager.instance.pause(t.uid),
+      DownloadStatus.paused ||
+      DownloadStatus.failed => () => DownloadManager.instance.resume(t.uid),
+    };
+    return SelectionContainer.disabled(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onOpen,
+        onLongPress: onLongPress,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 2 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CoverImage(
+                      source: t.item.source,
+                      url: t.item.cover,
+                      sourceBlurred: t.item.json['coverBlurred'] == true,
+                      title: t.item.title,
+                      mediaKind: t.isNovel ? MediaKind.novel : null,
+                    ),
+                    if (selected)
+                      ColoredBox(color: c.primary.withValues(alpha: 0.35)),
+                    if (chip != null)
+                      Positioned(
+                        left: 6,
+                        bottom: 9,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            chip,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        minHeight: 3,
+                        value: done
+                            ? 1
+                            : (t.total > 0 ? t.progress : (running ? null : 0)),
+                        color: accent,
+                        backgroundColor: Colors.black.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: selecting
+                          ? Icon(
+                              selected
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              color: selected ? c.primary : Colors.white,
+                            )
+                          : _StatusButton(
+                              icon: actionIcon,
+                              color: accent,
+                              progress: running && t.total > 0
+                                  ? t.progress
+                                  : null,
+                              spinning: running && t.total <= 0,
+                              onTap: onAction,
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            TranslatedText(
+              t.item.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                height: 1.2,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                SourceAvatar(t.item.source, size: 14),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.labelSmall?.copyWith(
+                      color: failed
+                          ? c.error
+                          : (done ? _green : c.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Round status button in the cover corner: check / ring+pause / play / retry.
+class _StatusButton extends StatelessWidget {
+  const _StatusButton({
+    required this.icon,
+    required this.color,
+    required this.onTap,
+    this.progress,
+    this.spinning = false,
+  });
+  final IconData? icon;
+  final Color color;
+  final double? progress;
+  final bool spinning;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.65),
+        shape: BoxShape.circle,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (progress != null || spinning)
+            SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(
+                value: progress,
+                strokeWidth: 2.5,
+                color: color,
+                backgroundColor: Colors.white24,
+              ),
+            ),
+          if (icon != null)
+            Icon(icon, size: progress != null || spinning ? 16 : 20, color: color),
+        ],
+      ),
+    );
+    if (onTap == null) return body;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(padding: const EdgeInsets.all(4), child: body),
     );
   }
 }
@@ -943,7 +1083,7 @@ class _TaskTile extends StatelessWidget {
   Future<void> _open(BuildContext context) async {
     final t = DownloadManager.instance.task(task.uid);
     if (!context.mounted || t == null) return;
-    if (t.isVideo && !t.isBundle && t.chapters.length == 1) {
+    if (t.isVideo && !t.isBundle && !t.isSeries && t.chapters.length == 1) {
       return Nav.openWork(context, t.item);
     }
     if (t.isVideo ||

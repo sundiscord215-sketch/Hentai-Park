@@ -118,6 +118,10 @@ Future<void> downloadEpisodes(
     }
     context.toast('เริ่มดาวน์โหลด ${episodes.length} ตอน ดูความคืบหน้าได้ที่หน้าดาวน์โหลด');
     final saved = await WebVideoBatch.instance.run(detail, episodes);
+    DownloadManager.instance.noteWorkEpisodes(
+      item.uid,
+      detail.videoEpisodes.length,
+    );
     if (context.mounted) {
       context.toast(
         saved == episodes.length
@@ -178,6 +182,10 @@ Future<void> downloadEpisodes(
       picked,
       episodeId: episodes.first.id,
     ),
+  );
+  DownloadManager.instance.noteWorkEpisodes(
+    item.uid,
+    detail.videoEpisodes.length,
   );
   if (context.mounted) context.toast(tr('已加入下载队列'));
 }

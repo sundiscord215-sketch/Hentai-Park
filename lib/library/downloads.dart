@@ -44,6 +44,7 @@ class DownloadTask {
     this.total = 0,
     this.error,
     this.bytes = 0,
+    this.workEpisodes,
     DateTime? createdAt,
     Set<String>? completed,
     required this.media,
@@ -79,6 +80,9 @@ class DownloadTask {
   int done;
   int total;
   int bytes;
+
+  /// Total episodes the work has (not just the ones downloaded); used to file multi-episode works under series.
+  int? workEpisodes;
   String? error;
   CancelToken? cancel;
   DownloadLease? lease;
@@ -115,6 +119,8 @@ class DownloadTask {
   String get uid => item.uid;
   bool get isVideo => media == DownloadMedia.video;
   bool get isNovel => media == DownloadMedia.novel;
+  bool get isSeries =>
+      isVideo && !isBundle && (workEpisodes ?? chapters.length) > 1;
 
   /// 只有未完成的在线漫画允许缺页联网；已完成下载始终按本地内容打开。
   bool get canReadWhileDownloading =>
@@ -134,6 +140,7 @@ class DownloadTask {
     'done': done,
     'total': total,
     'bytes': bytes,
+    if (workEpisodes != null) 'workEpisodes': workEpisodes,
     'error': error,
     'completed': completed.toList(),
     'media': media.name,
@@ -160,6 +167,7 @@ class DownloadTask {
     done: (j['done'] as num?)?.toInt() ?? 0,
     total: (j['total'] as num?)?.toInt() ?? 0,
     bytes: (j['bytes'] as num?)?.toInt() ?? 0,
+    workEpisodes: (j['workEpisodes'] as num?)?.toInt(),
     error: j['error'] as String?,
     completed: ((j['completed'] as List?) ?? const [])
         .map((e) => e.toString())
@@ -588,6 +596,14 @@ class DownloadManager extends ChangeNotifier {
       [Chapter(id, node?['name']?.toString() ?? item.title)],
       bundleNodes: {id: node ?? {}},
     );
+  }
+
+  /// Remembers how many episodes the whole work has; only ever raises the number.
+  void noteWorkEpisodes(String uid, int count) {
+    final t = _tasks[uid];
+    if (t == null || !t.isVideo || count <= (t.workEpisodes ?? 0)) return;
+    t.workEpisodes = count;
+    _save([t]);
   }
 
   void pause(String uid) {
