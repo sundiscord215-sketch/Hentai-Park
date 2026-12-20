@@ -26,7 +26,9 @@ class SectionTabs extends StatelessWidget {
           return Expanded(
             child: InkWell(
               onTap: () => Sections.current.value = s,
-              child: Container(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(

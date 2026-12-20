@@ -72,18 +72,133 @@ class DownloadsPageState extends State<DownloadsPage> {
   static String _tabOf(DownloadTask t) =>
       t.isVideo ? (t.chapters.length > 1 ? 'series' : 'video') : 'comic';
 
-  Widget _kindTabs() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-    child: SegmentedButton<String>(
-      showSelectedIcon: false,
-      segments: const [
-        ButtonSegment(value: 'comic', label: Text('การ์ตูน')),
-        ButtonSegment(value: 'series', label: Text('ซีรีส์/อนิเมะ')),
-        ButtonSegment(value: 'video', label: Text('วิดีโอ')),
-      ],
-      selected: {_tab},
-      onSelectionChanged: (v) => setState(() => _tab = v.first),
-    ),
+  Widget _kindTabs(Map<String, int> counts) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget tab(String key, String label) {
+      final selected = _tab == key;
+      final n = counts[key] ?? 0;
+      return Expanded(
+        child: InkWell(
+          onTap: () => setState(() => _tab = key),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: selected ? scheme.primary : scheme.outlineVariant,
+                  width: 2,
+                ),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? scheme.primary.withValues(alpha: 0.18)
+                        : scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$n',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Row(
+        children: [
+          tab('comic', 'การ์ตูน'),
+          tab('series', 'ซีรีส์'),
+          tab('video', 'วิดีโอ'),
+        ],
+      ),
+    );
+  }
+
+  List<WorkItem> _lastScopeItems = const [];
+
+  Widget _pauseResumeActions() => ListenableBuilder(
+    listenable: Listenable.merge([
+      DownloadManager.instance,
+      GameDownloadManager.instance,
+    ]),
+    builder: (context, _) {
+      final dm = DownloadManager.instance;
+      final games = GameDownloadManager.instance;
+      final all = [
+        ...dm.tasks.map((t) => t.status),
+        ...games.tasks.map((t) => t.status),
+      ];
+      final canPause = all.any(
+        (x) => x == DownloadStatus.running || x == DownloadStatus.queued,
+      );
+      final canResume = all.any(
+        (x) => x == DownloadStatus.paused || x == DownloadStatus.failed,
+      );
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: tr('全部暂停'),
+            icon: const Icon(Icons.pause_circle_outline_rounded),
+            onPressed: !canPause
+                ? null
+                : () {
+                    dm.pauseAll();
+                    for (final task in games.tasks) {
+                      if (task.status == DownloadStatus.running ||
+                          task.status == DownloadStatus.queued) {
+                        games.cancel(task.key);
+                      }
+                    }
+                  },
+          ),
+          IconButton(
+            tooltip: tr('全部继续'),
+            icon: const Icon(Icons.play_circle_outline_rounded),
+            onPressed: !canResume
+                ? null
+                : () {
+                    dm.resumeAll();
+                    for (final task in games.tasks) {
+                      if (task.status == DownloadStatus.paused ||
+                          task.status == DownloadStatus.failed) {
+                        games.retry(task.key);
+                      }
+                    }
+                  },
+          ),
+        ],
+      );
+    },
   );
 
   @override
@@ -241,6 +356,26 @@ class DownloadsPageState extends State<DownloadsPage> {
               for (final task in recordings)
                 if (Sections.showing(task.item.source)) task.item,
             ];
+            _lastScopeItems = scopeItems;
+            final counts = <String, int>{
+              for (final task in tasks)
+                if (Sections.showing(task.item.source)) _tabOf(task): 0,
+            };
+            for (final task in tasks) {
+              if (Sections.showing(task.item.source)) {
+                counts[_tabOf(task)] = (counts[_tabOf(task)] ?? 0) + 1;
+              }
+            }
+            counts['comic'] =
+                (counts['comic'] ?? 0) +
+                gameTasks
+                    .where((t) => Sections.showing(t.item.source))
+                    .length;
+            counts['video'] =
+                (counts['video'] ?? 0) +
+                recordings
+                    .where((t) => Sections.showing(t.item.source))
+                    .length;
             return Column(
               children: [
                 if (!dm.networkAllowed)
@@ -254,17 +389,7 @@ class DownloadsPageState extends State<DownloadsPage> {
                     padding: EdgeInsets.symmetric(horizontal: 16),
                     child: SectionTabs(),
                   ),
-                _kindTabs(),
-                _toolbar(context),
-                if (!widget.standalone)
-                ContentScopeSelector(
-                  scope: _scope,
-                  onChanged: (scope) => setState(() => _scope = scope),
-                  categoryId: _activeCategory,
-                  onCategoryChanged: (category) =>
-                      setState(() => _category = category),
-                  items: scopeItems,
-                ),
+                _kindTabs(counts),
                 Expanded(
                   child:
                       visibleTasks.isEmpty &&
@@ -324,6 +449,7 @@ class DownloadsPageState extends State<DownloadsPage> {
     title: _searching ? null : tr('下载'),
     actions: [
       const TranslationControls(),
+      _pauseResumeActions(),
       IconButton(
         tooltip: _searching ? tr('关闭搜索') : tr('搜索'),
         icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
@@ -455,6 +581,22 @@ class DownloadsPageState extends State<DownloadsPage> {
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(Gap.page, Gap.m, Gap.page, Gap.l),
           children: [
+            if (!widget.standalone) ...[
+              ContentScopeSelector(
+                scope: _scope,
+                onChanged: (scope) => setSheetState(() {
+                  _scope = scope;
+                  setState(() {});
+                }),
+                categoryId: _activeCategory,
+                onCategoryChanged: (category) => setSheetState(() {
+                  _category = category;
+                  setState(() {});
+                }),
+                items: _lastScopeItems,
+              ),
+              const SizedBox(height: Gap.l),
+            ],
             SectionHeader(tr('类型')),
             Wrap(
               spacing: Gap.s,
@@ -508,80 +650,6 @@ class DownloadsPageState extends State<DownloadsPage> {
     DownloadStatus.done => tr('已完成'),
     DownloadStatus.failed => tr('下载失败'),
   };
-
-  Widget _toolbar(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
-      DownloadManager.instance,
-      GameDownloadManager.instance,
-    ]),
-    builder: (context, _) {
-      final dm = DownloadManager.instance;
-      final games = GameDownloadManager.instance;
-      final canPause =
-          [
-            ...dm.tasks.map((t) => t.status),
-            ...games.tasks.map((t) => t.status),
-          ].any(
-            (status) =>
-                status == DownloadStatus.running ||
-                status == DownloadStatus.queued,
-          );
-      final canResume =
-          [
-            ...dm.tasks.map((t) => t.status),
-            ...games.tasks.map((t) => t.status),
-          ].any(
-            (status) =>
-                status == DownloadStatus.paused ||
-                status == DownloadStatus.failed,
-          );
-      return Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, Gap.s),
-          child: Wrap(
-            spacing: Gap.s,
-            runSpacing: Gap.s,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (dm.tasks.isNotEmpty || games.tasks.isNotEmpty) ...[
-                ToolbarButton.icon(
-                  onPressed: !canPause
-                      ? null
-                      : () {
-                          dm.pauseAll();
-                          for (final task in games.tasks) {
-                            if (task.status == DownloadStatus.running ||
-                                task.status == DownloadStatus.queued) {
-                              games.cancel(task.key);
-                            }
-                          }
-                        },
-                  icon: const Icon(Icons.pause_rounded),
-                  label: Text(tr('全部暂停')),
-                ),
-                ToolbarButton.icon(
-                  onPressed: !canResume
-                      ? null
-                      : () {
-                          dm.resumeAll();
-                          for (final task in games.tasks) {
-                            if (task.status == DownloadStatus.paused ||
-                                task.status == DownloadStatus.failed) {
-                              games.retry(task.key);
-                            }
-                          }
-                        },
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text(tr('全部继续')),
-                ),
-              ],
-            ],
-          ),
-        ),
-      );
-    },
-  );
 
   bool _matches(WorkItem item, String uid) {
     final query = normalizeTitle(_query.text.trim());

@@ -119,10 +119,35 @@ class HubHome extends StatefulWidget {
 }
 
 class _HubHomeState extends State<HubHome> {
+  late final PageController _pages = PageController(
+    initialPage: Sections.current.value == Section.nsfw ? 1 : 0,
+  );
+
   @override
   void initState() {
     super.initState();
     ActressCache.instance.startBackground();
+    Sections.current.addListener(_follow);
+  }
+
+  @override
+  void dispose() {
+    Sections.current.removeListener(_follow);
+    _pages.dispose();
+    super.dispose();
+  }
+
+  /// A tap on the General / NSFW tab slides the pages instead of jumping.
+  void _follow() {
+    if (!_pages.hasClients) return;
+    final want = Sections.current.value == Section.nsfw ? 1 : 0;
+    final now = _pages.page ?? want.toDouble();
+    if ((now - want).abs() < 0.5) return;
+    _pages.animateToPage(
+      want,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Widget _shortcut(IconData icon, String label, VoidCallback onTap,
@@ -153,34 +178,15 @@ class _HubHomeState extends State<HubHome> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    // Swipe left / right on the home page to switch between the General and NSFW areas.
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onHorizontalDragEnd: (d) {
-        final v = d.primaryVelocity ?? 0;
-        if (v < -300) Sections.current.value = Section.nsfw;
-        if (v > 300) Sections.current.value = Section.general;
-      },
-      child: ColoredBox(
-      color: HubStyle.bg,
-      child: SafeArea(
-        bottom: false,
-        child: ValueListenableBuilder<Section>(
-          valueListenable: Sections.current,
-          builder: (context, section, _) {
-            final groups = [
-              for (final g in hubGroups)
-                if (g.section == section) g,
-            ];
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-              children: [
-                const HubTitle('PARK'),
-                const SizedBox(height: 12),
-                const SectionTabs(dark: true),
-                const SizedBox(height: 14),
+  Widget _sectionPage(BuildContext context, Section section) {
+    final groups = [
+      for (final g in hubGroups)
+        if (g.section == section) g,
+    ];
+    return ListView(
+      key: PageStorageKey('hub-${section.name}'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+      children: [
                 Row(
                   children: [
                     _shortcut(
@@ -252,11 +258,41 @@ class _HubHomeState extends State<HubHome> {
                       ),
                   ],
                 ),
-              ],
-            );
-          },
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Swipe left / right to switch between the General and NSFW areas; the pages follow the finger.
+    return ColoredBox(
+      color: HubStyle.bg,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Align(alignment: Alignment.centerLeft, child: HubTitle('PARK')),
+            ),
+            const SizedBox(height: 12),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: SectionTabs(dark: true),
+            ),
+            Expanded(
+              child: PageView(
+                controller: _pages,
+                onPageChanged: (i) => Sections.current.value =
+                    i == 1 ? Section.nsfw : Section.general,
+                children: [
+                  _sectionPage(context, Section.general),
+                  _sectionPage(context, Section.nsfw),
+                ],
+              ),
+            ),
+          ],
         ),
-      ),
       ),
     );
   }
