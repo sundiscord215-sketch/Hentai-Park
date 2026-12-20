@@ -220,7 +220,22 @@ class Nav {
       item.id,
     );
     if (offline != null && task?.isVideo == true) {
-      if (offline.videoEpisodes.length != 1) return false;
+      // The downloaded copy only lists what was saved, so ask the site how many episodes the work really has.
+      if (task!.isSeries || offline.videoEpisodes.length != 1) return false;
+      try {
+        final d = await manager.detail(item.source, item.id);
+        if (!context.mounted) return false;
+        if (d.videoEpisodes.length != 1) {
+          DownloadManager.instance.noteWorkEpisodes(
+            item.uid,
+            d.videoEpisodes.length,
+          );
+          return false;
+        }
+      } catch (_) {
+        // Offline: fall back to the saved episode.
+      }
+      if (!context.mounted) return false;
       await openVideo(context, offline, downloadedOnly: true);
       return true;
     }
