@@ -206,16 +206,38 @@ class WorkDownloadButton extends StatelessWidget {
     listenable: DownloadManager.instance,
     builder: (context, _) {
       final task = DownloadManager.instance.task(item.uid);
+      final running =
+          task != null &&
+          (task.status == DownloadStatus.running ||
+              task.status == DownloadStatus.queued);
+      final done = task?.status == DownloadStatus.done;
+      final icon = Icon(
+        task == null
+            ? Icons.download_outlined
+            : done
+            ? Icons.download_done_rounded
+            : Icons.downloading_rounded,
+        color: done ? const Color(0xFF4ADE80) : color,
+        size: running ? 20 : null,
+      );
       return IconButton(
         tooltip: tr(task == null ? '下载' : '移除下载项'),
-        icon: Icon(
-          task == null
-              ? Icons.download_outlined
-              : task.status == DownloadStatus.done
-              ? Icons.download_done_rounded
-              : Icons.downloading_rounded,
-          color: color,
-        ),
+        icon: running
+            ? Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: 30,
+                    height: 30,
+                    child: CircularProgressIndicator(
+                      value: (task?.total ?? 0) > 0 ? task!.progress : null,
+                      strokeWidth: 2.5,
+                    ),
+                  ),
+                  icon,
+                ],
+              )
+            : icon,
         onPressed: () => downloadWork(context, detail, item, isVideo: true),
       );
     },

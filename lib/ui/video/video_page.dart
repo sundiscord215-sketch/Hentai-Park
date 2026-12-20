@@ -18,6 +18,7 @@ import '../../engine/live_chat.dart';
 import '../../engine/live_chat_protocol.dart';
 import '../../engine/platform_bridge.dart';
 import '../../engine/source_manager.dart';
+import '../detail/detail_download.dart';
 import '../kit/adaptive_sheet.dart';
 import '../kit/components.dart';
 import '../kit/immersive.dart';
@@ -893,6 +894,11 @@ class _VideoPageState extends State<VideoPage>
         title: Text(tr('播放')),
         actions: [
           ?widget.queueAction,
+          if (!_session.isLive && !widget.downloadedOnly)
+            WorkDownloadButton(
+              item: widget.work.toItem(),
+              detail: widget.work,
+            ),
           TranslationControls(source: widget.work.source),
           if (_session.isLive) LiveRecordingButton(item: widget.work.toItem()),
         ],
