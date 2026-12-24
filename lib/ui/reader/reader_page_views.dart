@@ -52,8 +52,6 @@ mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTapUp: (d) => _onTap(d, c),
-          onLongPressStart: (d) =>
-              _pageMenu(_pageAt(d.localPosition, c.biggest)),
           onSecondaryTapUp: PlatformCapabilities.desktop
               ? (d) => _pageMenu(_pageAt(d.localPosition, c.biggest))
               : null,
