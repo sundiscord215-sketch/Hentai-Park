@@ -280,7 +280,25 @@ class _TagSectionState extends State<TagSection> {
                     ),
               ]),
           if (detail.uploader.isNotEmpty)
-            MetadataTextRow(label: tr('上传者'), value: detail.uploader),
+            MetadataTextRow(
+              label: tr('上传者'),
+              value: detail.uploader,
+              onTap:
+                  !_selecting &&
+                      !RegExp(r'^(disowned|unknown)$', caseSensitive: false)
+                          .hasMatch(detail.uploader.trim()) &&
+                      (SourceManager.instance
+                              .manifest(source)
+                              ?.searchFilters
+                              .any((f) => f.key == 'uploader') ??
+                          false)
+                  ? () => Nav.openSourceSearch(
+                      context,
+                      source,
+                      filters: {'uploader': detail.uploader},
+                    )
+                  : null,
+            ),
         ],
       ),
     );

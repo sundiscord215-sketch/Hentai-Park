@@ -4,9 +4,15 @@ import '../kit/tokens.dart';
 
 /// Plain metadata uses text baselines, unlike the padded tag-chip rows.
 class MetadataTextRow extends StatelessWidget {
-  const MetadataTextRow({super.key, required this.label, required this.value});
+  const MetadataTextRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
   final String label;
   final String value;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -29,10 +35,17 @@ class MetadataTextRow extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Text(
-              value,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Text(
+                value,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: onTap == null
+                      ? theme.colorScheme.onSurfaceVariant
+                      : theme.colorScheme.primary,
+                  decoration: onTap == null ? null : TextDecoration.underline,
+                ),
               ),
             ),
           ),
