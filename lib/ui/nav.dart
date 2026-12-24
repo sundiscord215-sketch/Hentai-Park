@@ -208,7 +208,9 @@ class Nav {
   ) async {
     final manager = SourceManager.instance;
     final m = manager.manifest(item.source);
-    if (m?.isPlayable != true ||
+    // Voice (ASMR) works keep their own track directory page; only real video sources autoplay.
+    if (m?.kind != MediaKind.video ||
+        item.mediaKind == MediaKind.voice ||
         m?.opensExternally == true ||
         item.isSubscriptionPost ||
         _short(item.source, item)) {
