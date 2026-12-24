@@ -15,6 +15,7 @@ import '../theme.dart';
 import 'hub_style.dart';
 import 'section_tabs.dart';
 import 'standalone_page.dart';
+import 'taimanin_page.dart';
 
 class HubGroup {
   const HubGroup(
@@ -255,6 +256,14 @@ class _HubHomeState extends State<HubHome> {
                             Nav.push(context, HubGroupPage(group: groups[i]));
                           }
                         },
+                      ),
+                    if (section == Section.nsfw)
+                      HubCard(
+                        index: groups.length + 1,
+                        icon: Icons.auto_stories_outlined,
+                        title: 'Taimanin',
+                        onTap: () =>
+                            Nav.push(context, const TaimaninPage()),
                       ),
                   ],
                 ),

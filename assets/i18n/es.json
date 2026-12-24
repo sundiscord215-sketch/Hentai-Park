@@ -2083,5 +2083,9 @@
   "更新列表": "Actualizar lista",
   "保存失败": "No se pudo guardar",
   "电影": "Películas",
-  "动漫": "Anime"
+  "动漫": "Anime",
+  "电脑地址": "Dirección del ordenador",
+  "在电脑上运行 Taimanin 服务后，填写它显示的地址，例如 192.168.1.5:8890": "Inicia el servidor Taimanin en tu ordenador e introduce la dirección que muestra, por ejemplo 192.168.1.5:8890",
+  "地址无效，只接受局域网 IP，例如 192.168.1.5:8890": "Dirección no válida. Solo se aceptan IP de la red local, por ejemplo 192.168.1.5:8890",
+  "无法连接电脑，请确认电脑已开机、服务正在运行，并且与手机在同一 Wi-Fi": "No se puede conectar con el ordenador. Comprueba que esté encendido, que el servidor esté en marcha y que esté en la misma Wi-Fi que el teléfono"
 }

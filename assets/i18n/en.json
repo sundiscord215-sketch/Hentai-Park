@@ -2095,5 +2095,9 @@
   "敬请期待": "Coming soon",
   "添加通用站点后显示在这里": "Sites added here will appear in this tab",
   "动漫": "Anime",
-  "电影": "Movies"
+  "电影": "Movies",
+  "电脑地址": "Computer address",
+  "在电脑上运行 Taimanin 服务后，填写它显示的地址，例如 192.168.1.5:8890": "After starting the Taimanin server on your computer, enter the address it shows, for example 192.168.1.5:8890",
+  "地址无效，只接受局域网 IP，例如 192.168.1.5:8890": "Invalid address. Only local-network IPs are accepted, for example 192.168.1.5:8890",
+  "无法连接电脑，请确认电脑已开机、服务正在运行，并且与手机在同一 Wi-Fi": "Can't reach the computer. Make sure it is on, the server is running, and it is on the same Wi-Fi as this phone"
 }
