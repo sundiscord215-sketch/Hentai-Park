@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../core/localization.dart';
@@ -142,6 +143,16 @@ class _TaimaninViewerPageState extends State<TaimaninViewerPage> {
   @override
   void initState() {
     super.initState();
+    // The viewers are desktop-style pages: show them sideways and full screen.
+    unawaited(
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]),
+    );
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
+    );
     unawaited(_open());
   }
 
@@ -157,6 +168,8 @@ class _TaimaninViewerPageState extends State<TaimaninViewerPage> {
   @override
   void dispose() {
     unawaited(_proxy.close());
+    unawaited(SystemChrome.setPreferredOrientations(const []));
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     super.dispose();
   }
 
@@ -185,6 +198,7 @@ class _TaimaninViewerPageState extends State<TaimaninViewerPage> {
         backgroundColor: HubStyle.bg,
         foregroundColor: Colors.white,
         title: Text(widget.title),
+        toolbarHeight: 40,
       ),
       body: _failed
           ? Center(

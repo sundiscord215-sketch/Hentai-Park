@@ -67,15 +67,22 @@ class TaimaninProxy {
     (_) => Random.secure().nextInt(256),
   ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
   final HttpClient _client = HttpClient()
+    ..autoUncompress = false // pass gzip through; the WebView unpacks it
     ..connectionTimeout = const Duration(seconds: 8)
     ..idleTimeout = const Duration(seconds: 15)
     ..findProxy = ((_) => 'DIRECT'); // never route LAN traffic through a configured proxy
   HttpServer? _server;
   bool _closed = false;
 
-  static const _forwardRequestHeaders = ['range', 'accept', 'if-none-match'];
+  static const _forwardRequestHeaders = [
+    'range',
+    'accept',
+    'accept-encoding',
+    'if-none-match',
+  ];
   static const _forwardResponseHeaders = [
     HttpHeaders.contentTypeHeader,
+    HttpHeaders.contentEncodingHeader,
     HttpHeaders.contentRangeHeader,
     HttpHeaders.acceptRangesHeader,
     HttpHeaders.cacheControlHeader,
@@ -119,6 +126,8 @@ class TaimaninProxy {
       );
       final outgoing = await _client.openUrl(request.method, target);
       outgoing.followRedirects = false;
+      // Only ask for gzip when the WebView did.
+      outgoing.headers.removeAll(HttpHeaders.acceptEncodingHeader);
       for (final name in _forwardRequestHeaders) {
         final value = request.headers.value(name);
         if (value != null) outgoing.headers.set(name, value);
