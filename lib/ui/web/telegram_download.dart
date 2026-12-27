@@ -51,7 +51,10 @@ const telegramDownloadScript = r'''
     if (busy) { pending.push([href, name]); say('อยู่ในคิว ' + pending.length + ' ไฟล์'); return; }
     busy = true;
     try {
-      var blob = await (await fetch(href)).blob();
+      say('เริ่มดึงไฟล์…');
+      var resp = await fetch(href);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      var blob = await resp.blob();
       var ext = extOf(name, blob.type), id = 'd' + Date.now().toString(36), total = blob.size, seq = 0, pos = 0;
       if (!total) throw new Error('empty');
       while (pos < total) {
@@ -73,8 +76,9 @@ const telegramDownloadScript = r'''
     if (next) save(next[0], next[1]);
   }
   function isBlobDownload(a) {
-    return a && a.tagName === 'A' && a.hasAttribute('download') && /^blob:/.test(a.href || '');
+    return a && a.tagName === 'A' && a.hasAttribute('download') && !!a.href;
   }
+  say('\u2714 ตัวช่วยบันทึกในแอปพร้อมแล้ว', 3000);
   var origClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () {
     if (isBlobDownload(this)) { save(this.href, this.getAttribute('download') || ''); return; }
