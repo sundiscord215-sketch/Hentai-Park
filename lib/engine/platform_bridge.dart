@@ -106,6 +106,8 @@ class PlatformBridge {
   static final _wakes = StreamController<void>.broadcast();
   static final _volume = StreamController<int>.broadcast();
   static final _taps = StreamController<String>.broadcast();
+  static final _shared =
+      StreamController<List<({String path, String name, String mime})>>.broadcast();
   static final _mediaVolume = StreamController<double>.broadcast();
   static final _voiceControls =
       StreamController<({String id, String action})>.broadcast();
@@ -266,6 +268,19 @@ class PlatformBridge {
           _volume.add(call.arguments as int);
         case 'barRegion':
           _updateBarRegion(call.arguments);
+        case 'sharedFiles':
+          final value = call.arguments;
+          if (value is List) {
+            _shared.add([
+              for (final e in value)
+                if (e is Map && e['path'] is String)
+                  (
+                    path: e['path'] as String,
+                    name: (e['name'] ?? '').toString(),
+                    mime: (e['mime'] ?? '').toString(),
+                  ),
+            ]);
+          }
         case 'notificationTap':
           _taps.add(call.arguments.toString());
         case 'mediaVolume':
@@ -486,6 +501,21 @@ class PlatformBridge {
   static Stream<String> get notificationTaps {
     _listen();
     return _taps.stream;
+  }
+
+  /// Files shared into the app from other apps (Android share sheet).
+  static Stream<List<({String path, String name, String mime})>>
+  get sharedFiles {
+    _listen();
+    return _shared.stream;
+  }
+
+  /// Tells the native side the share listener is attached, so queued files are delivered.
+  static Future<void> markShareReady() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('sharedReady');
+    } catch (_) {}
   }
 
   /// The payload of the notification that launched the app, if any (returned once).

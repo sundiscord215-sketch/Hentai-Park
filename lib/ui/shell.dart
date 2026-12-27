@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import '../core/section.dart';
 import '../core/settings.dart';
 import '../engine/platform_bridge.dart';
 import '../library/backup.dart';
+import '../library/shared_import.dart';
 import '../library/updater.dart';
 import '../subscriptions/updater.dart';
 import 'discovery_navigation.dart';
@@ -84,6 +86,8 @@ class _ShellState extends State<Shell> {
     _shelf.addListener(_shelfChanged);
     ShellNav.goTab = _goTab;
     _taps = PlatformBridge.notificationTaps.listen(_onNotificationTap);
+    _shares = PlatformBridge.sharedFiles.listen(_onShared);
+    unawaited(PlatformBridge.markShareReady());
     PlatformBridge.takeLaunchPayload().then((p) {
       if (p != null) _onNotificationTap(p);
     });
@@ -94,6 +98,21 @@ class _ShellState extends State<Shell> {
     SubscriptionUpdater.instance.start();
   }
 
+  StreamSubscription<List<({String path, String name, String mime})>>? _shares;
+
+  Future<void> _onShared(List<({String path, String name, String mime})> files) async {
+    var saved = 0;
+    for (final f in files) {
+      if (await importSharedFile(File(f.path), f.name, f.mime)) saved++;
+    }
+    if (!mounted) return;
+    context.toast(
+      saved == files.length
+          ? 'บันทึก $saved ไฟล์ในหน้าดาวน์โหลดแล้ว'
+          : 'บันทึก $saved/${files.length} ไฟล์ (บางไฟล์ไม่รองรับ)',
+    );
+  }
+
   @override
   void dispose() {
     if (ShellNav.goTab == _goTab) ShellNav.goTab = null;
@@ -102,6 +121,7 @@ class _ShellState extends State<Shell> {
     _unseenUpdates.dispose();
     _lifecycle.dispose();
     _taps?.cancel();
+    _shares?.cancel();
     _subscriptionWakes?.cancel();
     LibraryUpdater.instance.onFinished.remove(_onUpdateFinished);
     LibraryUpdater.instance.onProgress = null;

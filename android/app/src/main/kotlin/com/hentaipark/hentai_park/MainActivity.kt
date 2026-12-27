@@ -37,6 +37,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var mediaRemuxer: MediaRemuxer? = null
     private var interceptVolume = false
     private var launchPayload: String? = null
+    private var shareReady = false
+    private val pendingShare = mutableListOf<Map<String, String>>()
     private var videoBrightness: Float? = null
     private var videoFullscreen = false
     private var videoKeepNavigationBar = false
@@ -111,6 +113,7 @@ class MainActivity : FlutterFragmentActivity() {
         mediaRemuxer?.shutdown()
         mediaRemuxer = MediaRemuxer(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         launchPayload = intent?.getStringExtra(EXTRA_PAYLOAD)
+        handleShare(intent)
         val webVideoProfiles = WebVideoProfiles(flutterEngine)
         val webGameProfiles = WebGameProfiles(flutterEngine)
         val browserChallengeInput = BrowserChallengeInput { id ->
@@ -304,6 +307,14 @@ class MainActivity : FlutterFragmentActivity() {
                         applyRefreshRate()
                         result.success(null)
                     }
+                    "sharedReady" -> {
+                        shareReady = true
+                        if (pendingShare.isNotEmpty()) {
+                            channel?.invokeMethod("sharedFiles", pendingShare.toList())
+                            pendingShare.clear()
+                        }
+                        result.success(null)
+                    }
                     "takeLaunchPayload" -> {
                         result.success(launchPayload)
                         launchPayload = null
@@ -327,6 +338,54 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_PAYLOAD)?.let { channel?.invokeMethod("notificationTap", it) }
+        handleShare(intent)
+    }
+
+    /** Files shared to the app (ACTION_SEND / SEND_MULTIPLE) are copied into the cache, then handed to Dart. */
+    private fun handleShare(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+        val uris = ArrayList<android.net.Uri>()
+        @Suppress("DEPRECATION")
+        if (action == Intent.ACTION_SEND) {
+            val one = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            else intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+            if (one != null) uris.add(one)
+        } else {
+            val many = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            else intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+            if (many != null) uris.addAll(many)
+        }
+        intent.action = null
+        if (uris.isEmpty()) return
+        val app = applicationContext
+        Thread {
+            val out = mutableListOf<Map<String, String>>()
+            val dir = java.io.File(app.cacheDir, "shared").apply { mkdirs() }
+            uris.forEachIndexed { i, uri ->
+                try {
+                    var name = "shared"
+                    app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0)?.let { name = it }
+                    }
+                    val safe = name.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_")
+                    val target = java.io.File(dir, "${System.currentTimeMillis()}_${i}_$safe")
+                    val input = app.contentResolver.openInputStream(uri)
+                    if (input != null) {
+                        input.use { src -> target.outputStream().use { dst -> src.copyTo(dst) } }
+                        out.add(mapOf("path" to target.absolutePath, "name" to name, "mime" to (app.contentResolver.getType(uri) ?: "")))
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            runOnUiThread { deliverShare(out) }
+        }.start()
+    }
+
+    private fun deliverShare(list: List<Map<String, String>>) {
+        if (list.isEmpty()) return
+        if (shareReady && channel != null) channel?.invokeMethod("sharedFiles", list) else pendingShare.addAll(list)
     }
 
     private fun resetVideoBrightness() {
