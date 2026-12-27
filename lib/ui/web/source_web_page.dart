@@ -15,6 +15,7 @@ import '../../engine/source_manager.dart';
 import '../nav.dart';
 import '../theme.dart';
 import '../widgets/error_view.dart';
+import 'telegram_download.dart';
 import 'x_quick_download.dart';
 
 /// 在应用内浏览插件声明域内的原站页面（如排行榜商品页），使用该源的 Cookie 分区。
@@ -31,6 +32,7 @@ class SourceWebPage extends StatefulWidget {
 class _SourceWebPageState extends State<SourceWebPage> {
   final _keepAlive = InAppWebViewKeepAlive();
   InAppWebViewController? _controller;
+  TelegramSaver? _saver;
   void Function()? _unregister;
   double _progress = 0;
   String _title = '';
@@ -93,6 +95,7 @@ class _SourceWebPageState extends State<SourceWebPage> {
   @override
   void dispose() {
     _closed = true;
+    _saver?.dispose();
     _unregister?.call();
     PendingDisposals.instance.add(
       InAppWebViewController.disposeKeepAlive(_keepAlive),
@@ -213,6 +216,12 @@ class _SourceWebPageState extends State<SourceWebPage> {
                 useShouldOverrideUrlLoading: true,
               ),
               initialUserScripts: UnmodifiableListView([
+                if (widget.source == 'telegram')
+                  UserScript(
+                    source: telegramDownloadScript,
+                    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
+                    forMainFrameOnly: true,
+                  ),
                 if (via.isNotEmpty)
                   UserScript(
                     source: xDownloadButtonScript,
@@ -222,6 +231,13 @@ class _SourceWebPageState extends State<SourceWebPage> {
               ]),
               onWebViewCreated: (c) {
                 _controller = c;
+                if (widget.source == 'telegram') {
+                  final saver = _saver ??= TelegramSaver(context);
+                  c.addJavaScriptHandler(
+                    handlerName: 'tgdl',
+                    callback: (args) => saver.handle(args),
+                  );
+                }
                 if (via.isEmpty) return;
                 c.addJavaScriptHandler(
                   handlerName: 'pkdl',

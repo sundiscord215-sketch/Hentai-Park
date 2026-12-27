@@ -1,0 +1,181 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:gal/gal.dart';
+import 'package:path_provider/path_provider.dart';
+import '../theme.dart';
+
+/// Floating download button for Telegram Web K. It only shows while the media viewer is open, reads the
+/// opened photo/video through the page itself (Telegram serves files through its own service worker, so the
+/// app cannot fetch them directly) and hands the bytes to [TelegramSaver] chunk by chunk.
+const telegramDownloadScript = r'''
+(function () {
+  if (window.__tgdl) return;
+  window.__tgdl = 1;
+  var CH = 524288;
+  var btn = document.createElement('div');
+  btn.style.cssText = 'position:fixed;right:12px;bottom:96px;z-index:2147483647;min-width:46px;height:46px;padding:0 10px;' +
+    'border-radius:23px;background:rgba(0,0,0,.72);color:#fff;font:600 14px sans-serif;display:none;align-items:center;' +
+    'justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5)';
+  btn.textContent = '\u2B07';
+  var busy = false;
+  function viewer() { return document.querySelector('.media-viewer-whole'); }
+  function target() {
+    var root = viewer();
+    if (!root) return null;
+    var vids = root.querySelectorAll('video');
+    for (var i = 0; i < vids.length; i++) {
+      var s = vids[i].currentSrc || vids[i].src;
+      if (s) return { el: vids[i], src: s, video: true };
+    }
+    var imgs = root.querySelectorAll('img'), best = null, area = 0;
+    for (var j = 0; j < imgs.length; j++) {
+      var im = imgs[j];
+      if (im.closest('.media-viewer-topbar, .media-viewer-buttons, .avatar')) continue;
+      var a = (im.naturalWidth || 0) * (im.naturalHeight || 0);
+      if (im.src && a > area) { area = a; best = im; }
+    }
+    return best ? { el: best, src: best.currentSrc || best.src, video: false } : null;
+  }
+  function b64(u8) {
+    var s = '';
+    for (var i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768));
+    return btoa(s);
+  }
+  function ext(mime, video) {
+    mime = (mime || '').toLowerCase();
+    if (mime.indexOf('png') >= 0) return 'png';
+    if (mime.indexOf('webp') >= 0) return 'webp';
+    if (mime.indexOf('gif') >= 0) return 'gif';
+    if (mime.indexOf('jpeg') >= 0 || mime.indexOf('jpg') >= 0) return 'jpg';
+    if (mime.indexOf('webm') >= 0) return 'webm';
+    if (mime.indexOf('quicktime') >= 0) return 'mov';
+    if (mime.indexOf('mp4') >= 0) return 'mp4';
+    return video ? 'mp4' : 'jpg';
+  }
+  function send(id, seq, bytes, done, e) {
+    return window.flutter_inappwebview.callHandler('tgdl', id, seq, b64(bytes), done, e);
+  }
+  async function run() {
+    var t = target();
+    if (!t) { btn.textContent = '\u2716'; return; }
+    var id = 'd' + Date.now().toString(36), start = 0, total = 0, seq = 0, e = t.video ? 'mp4' : 'jpg';
+    while (true) {
+      var end = start + CH - 1;
+      if (total) end = Math.min(end, total - 1);
+      var r = await fetch(t.src, { headers: { Range: 'bytes=' + start + '-' + end } });
+      if (r.status !== 206 && r.status !== 200) throw new Error('HTTP ' + r.status);
+      if (seq === 0) e = ext(r.headers.get('Content-Type'), t.video);
+      var cr = r.headers.get('Content-Range'), m = cr && /\/(\d+)$/.exec(cr);
+      if (m) total = +m[1];
+      var buf = new Uint8Array(await r.arrayBuffer());
+      var whole = r.status === 200;
+      if (whole && !total) total = buf.length;
+      start += buf.length;
+      var done = whole || buf.length === 0 || (total > 0 && start >= total) || (!total && buf.length < CH);
+      var ok = await send(id, seq++, buf, done, e);
+      if (ok !== 'ok') throw new Error('save');
+      if (total) btn.textContent = Math.min(99, Math.floor(start * 100 / total)) + '%';
+      if (done) break;
+    }
+  }
+  btn.addEventListener('click', async function (ev) {
+    ev.stopPropagation(); ev.preventDefault();
+    if (busy) return;
+    busy = true;
+    try { await run(); btn.textContent = '\u2714'; } catch (x) { window.__tgdlErr = String(x); btn.textContent = '\u2716'; }
+    setTimeout(function () { btn.textContent = '\u2B07'; busy = false; }, 2500);
+  }, true);
+  document.documentElement.appendChild(btn);
+  setInterval(function () { btn.style.display = viewer() ? 'flex' : 'none'; }, 600);
+})();
+''';
+
+/// Receives the chunks sent by [telegramDownloadScript], assembles the file and saves it to the gallery.
+class TelegramSaver {
+  TelegramSaver(this.context);
+  final BuildContext context;
+  static const _exts = {'mp4', 'webm', 'mov', 'jpg', 'png', 'webp', 'gif'};
+  static const _maxBytes = 3 * 1024 * 1024 * 1024;
+  final _files = <String, RandomAccessFile>{};
+  final _paths = <String, String>{};
+  final _sizes = <String, int>{};
+
+  Future<String> handle(List<dynamic> args) async {
+    try {
+      if (args.length < 5) return 'err';
+      final id = args[0].toString();
+      final seq = int.tryParse(args[1].toString()) ?? -1;
+      final done = args[3] == true;
+      final ext = args[4].toString();
+      if (!RegExp(r'^d[a-z0-9]{4,20}$').hasMatch(id) || !_exts.contains(ext)) {
+        return 'err';
+      }
+      final bytes = base64Decode(args[2].toString());
+      if (seq == 0) {
+        final dir = await getTemporaryDirectory();
+        final path = '${dir.path}/tg_$id.$ext';
+        _paths[id] = path;
+        _files[id] = await File(path).open(mode: FileMode.write);
+        _sizes[id] = 0;
+      }
+      final file = _files[id];
+      if (file == null) return 'err';
+      final size = (_sizes[id] ?? 0) + bytes.length;
+      if (size > _maxBytes) {
+        await _drop(id);
+        return 'err';
+      }
+      _sizes[id] = size;
+      await file.writeFrom(bytes);
+      if (done) await _finish(id, ext);
+      return 'ok';
+    } catch (_) {
+      return 'err';
+    }
+  }
+
+  Future<void> _drop(String id) async {
+    final file = _files.remove(id);
+    final path = _paths.remove(id);
+    _sizes.remove(id);
+    try {
+      await file?.close();
+      if (path != null) await File(path).delete();
+    } catch (_) {}
+  }
+
+  Future<void> _finish(String id, String ext) async {
+    final file = _files.remove(id);
+    final path = _paths.remove(id);
+    _sizes.remove(id);
+    await file?.close();
+    if (path == null) return;
+    try {
+      var granted = await Gal.hasAccess(toAlbum: true);
+      if (!granted) granted = await Gal.requestAccess(toAlbum: true);
+      if (!granted) {
+        if (context.mounted) context.toast('ไม่ได้รับสิทธิ์บันทึกลงแกลเลอรี');
+        return;
+      }
+      if (const {'mp4', 'webm', 'mov'}.contains(ext)) {
+        await Gal.putVideo(path, album: 'HentaiPark');
+      } else {
+        await Gal.putImage(path, album: 'HentaiPark');
+      }
+      if (context.mounted) context.toast('บันทึกลงแกลเลอรีแล้ว (อัลบั้ม HentaiPark)');
+    } catch (_) {
+      if (context.mounted) context.toast('บันทึกไฟล์ไม่สำเร็จ');
+    } finally {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> dispose() async {
+    for (final id in _files.keys.toList()) {
+      await _drop(id);
+    }
+  }
+}
