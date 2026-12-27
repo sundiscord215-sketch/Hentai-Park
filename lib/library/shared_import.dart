@@ -16,8 +16,9 @@ const _imageExts = {'jpg', 'jpeg', 'png', 'webp', 'gif'};
 Future<bool> importSharedFile(
   File source,
   String name,
-  String mime,
-) async {
+  String mime, {
+  bool deleteSource = true,
+}) async {
   try {
     var ext = p.extension(name).replaceFirst('.', '').toLowerCase();
     if (!_videoExts.contains(ext) && !_imageExts.contains(ext)) {
@@ -101,8 +102,10 @@ Future<bool> importSharedFile(
   } catch (_) {
     return false;
   } finally {
-    try {
-      await source.delete();
-    } catch (_) {}
+    if (deleteSource) {
+      try {
+        await source.delete();
+      } catch (_) {}
+    }
   }
 }

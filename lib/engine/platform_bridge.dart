@@ -108,6 +108,7 @@ class PlatformBridge {
   static final _taps = StreamController<String>.broadcast();
   static final _shared =
       StreamController<List<({String path, String name, String mime})>>.broadcast();
+  static final _sharedText = StreamController<String>.broadcast();
   static final _mediaVolume = StreamController<double>.broadcast();
   static final _voiceControls =
       StreamController<({String id, String action})>.broadcast();
@@ -271,6 +272,11 @@ class PlatformBridge {
         case 'sharedFiles':
           final value = call.arguments;
           if (value is List) {
+            for (final e in value) {
+              if (e is Map && e['text'] is String) {
+                _sharedText.add(e['text'] as String);
+              }
+            }
             _shared.add([
               for (final e in value)
                 if (e is Map && e['path'] is String)
@@ -508,6 +514,12 @@ class PlatformBridge {
   get sharedFiles {
     _listen();
     return _shared.stream;
+  }
+
+  /// Text (usually a link) shared into the app from other apps.
+  static Stream<String> get sharedText {
+    _listen();
+    return _sharedText.stream;
   }
 
   /// Tells the native side the share listener is attached, so queued files are delivered.

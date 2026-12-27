@@ -357,8 +357,12 @@ class MainActivity : FlutterFragmentActivity() {
             else intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM)
             if (many != null) uris.addAll(many)
         }
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
         intent.action = null
-        if (uris.isEmpty()) return
+        if (uris.isEmpty()) {
+            if (!text.isNullOrBlank()) deliverShare(listOf(mapOf("text" to text)))
+            return
+        }
         val app = applicationContext
         Thread {
             val out = mutableListOf<Map<String, String>>()
