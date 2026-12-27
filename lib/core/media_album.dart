@@ -53,7 +53,7 @@ WorkPage parseAlbumPage(Object? value, String source, int page) {
       if (!(url is String && url.isNotEmpty) && media['resource'] is! Map) {
         invalid();
       }
-      if (media['resource'] != null) resource(media['resource'], 536870912);
+      if (media['resource'] != null) resource(media['resource'], 4294967296);
       if (media['preview'] != null && media['preview'] is! String) invalid();
       if (media['previewResource'] != null) {
         resource(media['previewResource'], 2097152);

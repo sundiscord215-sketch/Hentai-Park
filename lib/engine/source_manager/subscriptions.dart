@@ -218,8 +218,11 @@ mixin _SubscriptionApi on _SourceRegistry {
   }) async {
     final resource = media.json['resource'];
     final size = resource is Map ? resource['size'] : null;
-    if (resource is! Map || size is! int || size < 1 || size > 536870912) {
-      throw SourceError('UNSUPPORTED', '该媒体暂不支持，请在原站打开');
+    if (resource is! Map || size is! int || size < 1 || size > 4294967296) {
+      throw SourceError(
+        'UNSUPPORTED',
+        '该媒体暂不支持，请在原站打开 (size: ${resource is Map ? '${size.runtimeType} $size' : 'no resource'})',
+      );
     }
     final directory = SubscriptionCache.instance.directory;
     await directory.create(recursive: true);
