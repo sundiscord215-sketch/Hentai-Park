@@ -258,6 +258,9 @@ class _SubscriptionSourcePageState extends State<SubscriptionSourcePage> {
     builder: (context, _) => _build(context),
   );
 
+  /// Telegram opens straight on the list of joined channels, like the real app.
+  bool get _chatList => widget.source == 'telegram' && !widget.embedded;
+
   Widget _build(BuildContext context) {
     final manifest = _sources.manifest(widget.source);
     if (manifest == null) {
@@ -286,6 +289,22 @@ class _SubscriptionSourcePageState extends State<SubscriptionSourcePage> {
                   : null,
               title: Text(widget.communitiesOnly ? tr('社群') : manifest.name),
               actions: [
+                if (_chatList)
+                  IconButton(
+                    tooltip: 'เปิดด้วยลิงก์ / @username',
+                    icon: const Icon(Icons.add_link_rounded),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        content: SubscriptionSourceEntry(
+                          source: widget.source,
+                          sourceManager: _sources,
+                          showAccount: false,
+                          onOpened: () => Navigator.maybePop(context),
+                        ),
+                      ),
+                    ),
+                  ),
                 IconButton(
                   tooltip: tr('站点设置'),
                   icon: const Icon(Icons.settings_outlined),
@@ -294,7 +313,9 @@ class _SubscriptionSourcePageState extends State<SubscriptionSourcePage> {
                 ),
               ],
             ),
-      body: ListenableBuilder(
+      body: _chatList
+          ? JoinedChatList(source: widget.source, sources: _sources)
+          : ListenableBuilder(
         listenable: SubscriptionStore.instance,
         builder: (context, _) => CustomScrollView(
           key: PageStorageKey((widget.source, widget.communitiesOnly)),
@@ -503,6 +524,177 @@ class _SubscriptionSourceEntryState extends State<SubscriptionSourceEntry> {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Chat-list style home for sources whose targets are the channels the account joined.
+class JoinedChatList extends StatefulWidget {
+  const JoinedChatList({super.key, required this.source, required this.sources});
+  final String source;
+  final SourceManager sources;
+  @override
+  State<JoinedChatList> createState() => _JoinedChatListState();
+}
+
+class _JoinedChatListState extends State<JoinedChatList> {
+  final _targets = <SubscriptionTarget>[];
+  final _scroll = ScrollController();
+  CancelToken _request = CancelToken();
+  String? _cursor;
+  bool _hasNext = true, _loading = false;
+  Object? _error;
+  String _filter = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 400) _load();
+    });
+    _load();
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    if (reset) {
+      _request.cancel('reload');
+      _request = CancelToken();
+      _targets.clear();
+      _cursor = null;
+      _hasNext = true;
+      _loading = false;
+    }
+    if (_loading || !_hasNext) return;
+    final request = _request;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final page = await widget.sources.subscriptionTargetPage(
+        widget.source,
+        cursor: _cursor,
+        cancelToken: request,
+      );
+      if (!mounted || request.isCancelled) return;
+      setState(() {
+        final known = _targets.map((t) => t.id).toSet();
+        _targets.addAll(page.targets.where((t) => known.add(t.id)));
+        _cursor = page.cursor;
+        _hasNext = page.hasNext && page.cursor != null;
+      });
+    } catch (error) {
+      if (mounted && !request.isCancelled) {
+        setState(() {
+          _error = error;
+          _hasNext = false;
+        });
+      }
+    } finally {
+      if (mounted && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _request.cancel('closed');
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Color _tint(String text) {
+    final h = text.codeUnits.fold<int>(7, (a, c) => (a * 31 + c) & 0xFFFFFF);
+    return HSLColor.fromAHSL(1, (h % 360).toDouble(), 0.45, 0.42).toColor();
+  }
+
+  String _initial(String label) {
+    final runes = label.runes.where((r) => r > 127 || RegExp(r'\w').hasMatch(String.fromCharCode(r)));
+    return runes.isEmpty ? '#' : String.fromCharCode(runes.first).toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _filter.trim().toLowerCase();
+    final shown = [
+      for (final t in _targets)
+        if (q.isEmpty ||
+            t.label.toLowerCase().contains(q) ||
+            t.id.toLowerCase().contains(q))
+          t,
+    ];
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, Gap.s),
+          child: TextField(
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: tr('筛选频道或作者'),
+              isDense: true,
+            ),
+            onChanged: (v) => setState(() => _filter = v),
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _load(reset: true),
+            child: ListView.builder(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: shown.length + 1,
+              itemBuilder: (context, i) {
+                if (i == shown.length) {
+                  if (_error != null) {
+                    return SourceErrorView(
+                      error: _error!,
+                      source: widget.source,
+                      compact: true,
+                      onRetry: () {
+                        _hasNext = true;
+                        _load();
+                      },
+                    );
+                  }
+                  if (_loading) {
+                    return const Padding(
+                      padding: EdgeInsets.all(Gap.m),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  if (shown.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.all(Gap.l),
+                      child: Center(child: Text(tr('没有匹配的频道或作者'))),
+                    );
+                  }
+                  return const SizedBox(height: Gap.l);
+                }
+                final t = shown[i];
+                return ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: _tint(t.id),
+                    foregroundColor: Colors.white,
+                    child: Text(_initial(t.label)),
+                  ),
+                  title: Text(t.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: t.kind.isEmpty ? null : Text(t.kind),
+                  onTap: () => Nav.push(
+                    context,
+                    SubscriptionPostsPage(
+                      targetKind: t.kind,
+                      entry: SubscriptionEntry(
+                        source: widget.source,
+                        target: t.id,
+                        label: t.label,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
       ],
     );
   }
