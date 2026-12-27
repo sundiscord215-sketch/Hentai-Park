@@ -96,7 +96,7 @@ const telegramDownloadScript = r'''
       if (!t) throw new Error('no media');
       await run(t, function (p) { btn.textContent = p + '%'; });
       btn.textContent = '\u2714';
-    } catch (x) { window.__tgdlErr = String(x); btn.textContent = '\u2716'; }
+    } catch (x) { fail(x); btn.textContent = '\u2716'; }
     setTimeout(function () { btn.textContent = '\u2B07'; busy = false; }, 2500);
   }, true);
 
@@ -139,6 +139,15 @@ const telegramDownloadScript = r'''
     return t;
   }
 
+  function fail(x) {
+    var msg = String(x && x.message ? x.message : x);
+    window.__tgdlErr = msg;
+    var hint = msg.indexOf('HTTP') === 0 ? 'ดึงไฟล์ไม่ได้ ' + msg : msg === 'save' ? 'ส่งไฟล์เข้าแอปไม่ได้' :
+      msg === 'open' ? 'เปิดตัวดูสื่อไม่ได้' : msg === 'media' || msg === 'no media' ? 'ไม่พบไฟล์ในตัวดู' : 'ผิดพลาด: ' + msg;
+    qbtn.textContent = '\u2716 ' + hint;
+    qbtn.__flash = true; qbtn.style.display = 'flex';
+    setTimeout(function () { qbtn.__flash = false; refreshQ(); }, 8000);
+  }
   function setBadge(job, text) { job.badge.textContent = text; }
   function refreshQ() {
     var left = queue.length + (running ? 1 : 0);
@@ -147,7 +156,7 @@ const telegramDownloadScript = r'''
   async function pump() {
     if (running) return;
     running = true; stop = false;
-    var okCount = 0, failCount = 0, total = queue.length;
+    var okCount = 0, failCount = 0, total = queue.length, lastErr = false;
     while (queue.length && !stop) {
       var job = queue.shift(), idx = total - queue.length;
       qbtn.textContent = idx + '/' + total;
@@ -160,7 +169,7 @@ const telegramDownloadScript = r'''
         await run(t, function (p) { setBadge(job, p + '%'); qbtn.textContent = idx + '/' + total + ' \u00B7 ' + p + '%'; });
         setBadge(job, '\u2714'); job.state = 'done'; okCount++;
       } catch (x) {
-        window.__tgdlErr = String(x);
+        fail(x); lastErr = true;
         setBadge(job, '\u2716'); job.state = 'err'; failCount++;
       }
       await closeViewer();
@@ -169,9 +178,11 @@ const telegramDownloadScript = r'''
     queue.forEach(function (j) { setBadge(j, '\u2B07'); j.state = ''; });
     queue = [];
     running = false;
-    qbtn.textContent = (stop ? '\u23F9 ' : '\u2714 ') + okCount + (failCount ? ' / \u2716 ' + failCount : '');
-    qbtn.__flash = true; refreshQ();
-    setTimeout(function () { qbtn.__flash = false; refreshQ(); }, 4000);
+    if (!lastErr) {
+      qbtn.textContent = (stop ? '\u23F9 ' : '\u2714 ') + okCount + (failCount ? ' / \u2716 ' + failCount : '');
+      qbtn.__flash = true; refreshQ();
+      setTimeout(function () { qbtn.__flash = false; refreshQ(); }, 4000);
+    }
   }
   qbtn.addEventListener('click', function (ev) {
     ev.stopPropagation(); ev.preventDefault();
@@ -192,9 +203,13 @@ const telegramDownloadScript = r'''
         'background:rgba(0,0,0,.65);color:#fff;font:600 13px sans-serif;display:flex;align-items:center;justify-content:center', '\u2B07');
       (function (el, badge) {
         var job = { el: el, badge: badge, state: '' };
+        var last = 0;
         var on = function (ev) {
-          ev.stopPropagation(); ev.preventDefault();
-          if (ev.type !== 'click') return;
+          ev.stopPropagation();
+          if (ev.type === 'touchstart' || ev.type === 'pointerdown' || ev.type === 'mousedown' || ev.type === 'mouseup') return;
+          var now = Date.now();
+          if (now - last < 600) return;
+          last = now;
           if (job.state === 'queued' || job.state === 'run') return;
           job.state = 'queued'; setBadge(job, '\u23F3');
           queue.push(job); refreshQ(); pump();
