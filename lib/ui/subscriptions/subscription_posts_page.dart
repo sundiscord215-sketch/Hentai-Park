@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/async_tasks.dart';
 import '../../core/localization.dart';
 import '../../core/models.dart';
 import '../../core/tag_blocklist.dart';
@@ -557,13 +558,20 @@ class SubscriptionMediaTile extends StatelessWidget {
                       ),
                     ),
                   )
+                else if (media.json['previewResource'] is Map)
+                  _ResourcePreview(
+                    source: source,
+                    resource: media.json['previewResource'] as Map,
+                    blurred: media.json['blurred'] == true,
+                  )
                 else
                   ColoredBox(
                     color: media.type == 'video'
                         ? Colors.black
                         : Theme.of(context).colorScheme.surfaceContainerHighest,
                   ),
-                if (media.preview.isEmpty)
+                if (media.preview.isEmpty &&
+                    media.json['previewResource'] is! Map)
                   Positioned(
                     left: 4,
                     right: 4,
@@ -575,7 +583,9 @@ class SubscriptionMediaTile extends StatelessWidget {
                       style: const TextStyle(fontSize: 9, color: Colors.white70),
                     ),
                   ),
-                if (media.type == 'video' || media.preview.isEmpty)
+                if (media.type == 'video' ||
+                    (media.preview.isEmpty &&
+                        media.json['previewResource'] is! Map))
                   Center(
                     child: Icon(
                       media.type == 'video'
@@ -837,5 +847,83 @@ class _SubscriptionMediaPageState extends State<SubscriptionMediaPage> {
           ? body
           : InteractiveViewer(minScale: 0.5, maxScale: 8, child: body),
     );
+  }
+}
+
+/// Thumbnail given as a controlled attachment (`previewResource`), read through the plugin.
+class _ResourcePreview extends StatefulWidget {
+  const _ResourcePreview({
+    required this.source,
+    required this.resource,
+    required this.blurred,
+  });
+  final String source;
+  final Map resource;
+  final bool blurred;
+  @override
+  State<_ResourcePreview> createState() => _ResourcePreviewState();
+}
+
+class _ResourcePreviewState extends State<_ResourcePreview> {
+  static final _queue = SerialExecutor();
+  final _request = CancelToken();
+  File? _file;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final file = await _queue.run(() async {
+        if (_request.cancelError case final error?) throw error;
+        return SourceManager.instance.subscriptionMediaFile(
+          widget.source,
+          SubscriptionMedia({'type': 'image', 'resource': widget.resource}),
+          cancelToken: _request,
+        );
+      });
+      if (!mounted || _request.isCancelled) {
+        SubscriptionCache.instance.release(file);
+        return;
+      }
+      setState(() => _file = file);
+    } catch (error) {
+      if (mounted && !_request.isCancelled) setState(() => _error = error);
+    }
+  }
+
+  @override
+  void dispose() {
+    _request.cancel();
+    if (_file case final file?) SubscriptionCache.instance.release(file);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final file = _file;
+    if (file != null) {
+      return ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+        enabled: widget.blurred,
+        child: Image.file(file, fit: BoxFit.contain),
+      );
+    }
+    if (_error != null) {
+      return Center(
+        child: Text(
+          'โหลดภาพตัวอย่างไม่ได้\n$_error',
+          maxLines: 6,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 9),
+        ),
+      );
+    }
+    return const Center(child: CircularProgressIndicator(strokeWidth: 2));
   }
 }
