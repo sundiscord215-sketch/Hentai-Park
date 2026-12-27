@@ -272,7 +272,6 @@ mixin _SubscriptionApi on _SourceRegistry {
     final temporary = File(
       '${file.path}.part-${DateTime.now().microsecondsSinceEpoch}',
     );
-    var offset = 0;
     SubscriptionCache.instance.retain(temporary);
     try {
       if (cancelToken?.cancelError case final error?) throw error;
@@ -283,26 +282,71 @@ mixin _SubscriptionApi on _SourceRegistry {
       }
       final output = await temporary.open(mode: FileMode.write);
       try {
-        while (offset < size) {
-          if (cancelToken?.cancelError case final error?) throw error;
-          final chunk = await _call(key, 'subscription.mediaChunk', [
-            resource,
-            offset,
-          ], cancelToken: cancelToken) as Map;
-          final encoded = chunk['base64'];
-          if (encoded is! String || encoded.length > 174764) {
-            throw SourceError('PARSE', '媒体数据无效');
+        // Several chunks are requested at once (4, up to 8 while no flood limit shows up).
+        const chunkSize = 131072;
+        final chunks = (size + chunkSize - 1) ~/ chunkSize;
+        final writer = SerialExecutor();
+        final running = <Future<void>>{};
+        var next = 0, done = 0, limit = 4, streak = 0;
+        Object? failure;
+        Future<void> fetch(int index) async {
+          final at = index * chunkSize;
+          final expected = size - at < chunkSize ? size - at : chunkSize;
+          for (var attempt = 0; ; attempt++) {
+            try {
+              if (cancelToken?.cancelError case final error?) throw error;
+              final chunk = await _call(key, 'subscription.mediaChunk', [
+                resource,
+                at,
+              ], cancelToken: cancelToken) as Map;
+              final encoded = chunk['base64'];
+              if (encoded is! String || encoded.length > 174764) {
+                throw SourceError('PARSE', '媒体数据无效');
+              }
+              final bytes = base64Decode(encoded);
+              if (bytes.length != expected) {
+                throw SourceError('PARSE', '媒体数据无效');
+              }
+              await writer.run(() async {
+                await output.setPosition(at);
+                await output.writeFrom(bytes);
+              });
+              done += bytes.length;
+              onProgress?.call(done, size);
+              if (++streak >= 32 && limit < 8) {
+                limit++;
+                streak = 0;
+              }
+              return;
+            } catch (error) {
+              if (attempt < 3 && error.toString().contains('FLOOD')) {
+                limit = limit > 2 ? limit - 1 : 2;
+                streak = 0;
+                await Future<void>.delayed(Duration(seconds: 2 << attempt));
+                continue;
+              }
+              rethrow;
+            }
           }
-          final bytes = base64Decode(encoded);
-          if (bytes.isEmpty ||
-              bytes.length > 131072 ||
-              offset + bytes.length > size ||
-              (offset + bytes.length < size && bytes.length != 131072)) {
-            throw SourceError('PARSE', '媒体数据无效');
+        }
+
+        while (failure == null && (next < chunks || running.isNotEmpty)) {
+          while (next < chunks && running.length < limit && failure == null) {
+            final index = next++;
+            late final Future<void> task;
+            task = fetch(index)
+                .catchError((Object error) {
+                  failure ??= error;
+                })
+                .whenComplete(() => running.remove(task));
+            running.add(task);
           }
-          await output.writeFrom(bytes);
-          offset += bytes.length;
-          onProgress?.call(offset, size);
+          if (running.isEmpty) break;
+          await Future.any(running);
+        }
+        if (failure != null) {
+          await Future.wait(running.toList());
+          throw failure!;
         }
         await output.flush();
       } finally {
