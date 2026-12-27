@@ -546,8 +546,14 @@ class SubscriptionMediaTile extends StatelessWidget {
                     child: Image(
                       image: ParkImage.url(source, media.preview),
                       fit: BoxFit.contain,
-                      errorBuilder: (_, error, stack) => const Center(
-                        child: Icon(Icons.broken_image_outlined),
+                      errorBuilder: (_, error, stack) => Center(
+                        child: Text(
+                          'โหลดภาพไม่ได้\n${media.preview.split('/').take(3).join('/')}\n$error',
+                          maxLines: 6,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 9),
+                        ),
                       ),
                     ),
                   )
@@ -556,6 +562,18 @@ class SubscriptionMediaTile extends StatelessWidget {
                     color: media.type == 'video'
                         ? Colors.black
                         : Theme.of(context).colorScheme.surfaceContainerHighest,
+                  ),
+                if (media.preview.isEmpty)
+                  Positioned(
+                    left: 4,
+                    right: 4,
+                    bottom: 4,
+                    child: Text(
+                      'ไม่มี preview (${media.json.keys.join(',')})',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 9, color: Colors.white70),
+                    ),
                   ),
                 if (media.type == 'video' || media.preview.isEmpty)
                   Center(
