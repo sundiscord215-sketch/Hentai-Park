@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'og_sources.dart';
+
 /// Custom build: the app is split into a general area and an NSFW area.
 /// Every page that lists content (home, history, downloads, starred) shows only the
 /// area that is currently selected. The app always starts in the general area.
@@ -24,8 +26,10 @@ class Sections {
       generalSources.contains(source) ? Section.general : Section.nsfw;
 
   /// Whether [source] belongs to the area that is selected right now.
-  static bool showing(String source) =>
-      current.value == Section.og || of(source) == current.value;
+  static bool showing(String source) {
+    if (ogOnlySources.contains(source)) return current.value == Section.og;
+    return current.value == Section.og || of(source) == current.value;
+  }
 }
 
 /// Lets the home page switch the bottom navigation tab (downloads, starred).
