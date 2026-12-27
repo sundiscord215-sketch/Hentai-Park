@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ class _TavernChatPageState extends State<TavernChatPage>
   bool _following = true;
   bool _leaving = false;
   bool _editing = false;
+  bool _vn = false;
   SavedTavernResource? _portrait;
   TavernSession get _session => _chat.session;
   bool get _sending => _chat.busy || _editing;
@@ -565,6 +567,133 @@ class _TavernChatPageState extends State<TavernChatPage>
         ),
       );
 
+  /// 视觉小说模式：背景与立绘使用角色卡图片，下方为对话框，只显示最新一条角色回复。
+  Widget _vnStage(BuildContext context) {
+    final saved = _portrait;
+    final image = saved != null && saved.bytes.isNotEmpty
+        ? saved.bytes
+        : null;
+    final messages = _session.messages;
+    final streaming = _chat.draft.isNotEmpty;
+    var lastIndex = messages.length - 1;
+    while (lastIndex >= 0 && messages[lastIndex]['role'] == 'user') {
+      lastIndex--;
+    }
+    final hasReply = streaming || lastIndex >= 0;
+    final speaker = streaming
+        ? TavernResource(kind: 'character', raw: _session.speakingCard).name
+        : (hasReply
+              ? (messages[lastIndex]['name'] ?? _session.title)
+              : _session.title);
+    final text = streaming
+        ? _chat.draft
+        : (hasReply ? (messages[lastIndex]['content'] ?? '') : '');
+    final lastUser = messages.isNotEmpty && messages.last['role'] == 'user'
+        ? messages.last['content'] ?? ''
+        : '';
+    final colors = context.colors;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (image != null)
+          Positioned.fill(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Image.memory(image, fit: BoxFit.cover, gaplessPlayback: true),
+            ),
+          )
+        else
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [colors.surfaceContainerHigh, colors.surface],
+                ),
+              ),
+            ),
+          ),
+        Positioned.fill(child: ColoredBox(color: Colors.black.withValues(alpha: 0.35))),
+        if (image != null)
+          Positioned.fill(
+            bottom: 160,
+            child: Image.memory(
+              image,
+              fit: BoxFit.contain,
+              alignment: Alignment.bottomCenter,
+              gaplessPlayback: true,
+            ),
+          ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.all(Gap.m),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.42,
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(Gap.m),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        speaker,
+                        style: context.text.titleMedium?.copyWith(
+                          color: Colors.amberAccent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: Gap.xs),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          reverse: streaming,
+                          child: text.isEmpty
+                              ? Text(
+                                  lastUser.isNotEmpty ? '… $lastUser' : '…',
+                                  style: const TextStyle(color: Colors.white70),
+                                )
+                              : MarkdownBody(
+                                  data: text,
+                                  styleSheet: MarkdownStyleSheet.fromTheme(
+                                    Theme.of(context),
+                                  ).copyWith(
+                                    p: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      height: 1.5,
+                                    ),
+                                    em: const TextStyle(
+                                      color: Colors.white70,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ),
+                      if (!streaming && lastIndex >= 0 && lastIndex == messages.length - 1) ...[
+                        const SizedBox(height: Gap.s),
+                        _messageActions(lastIndex, false, true),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _messageActions(int index, bool user, bool last) {
     if (_sending) {
       return const SizedBox.shrink();
@@ -654,6 +783,13 @@ class _TavernChatPageState extends State<TavernChatPage>
                     }
                   },
           ),
+          IconButton(
+            tooltip: 'โหมดนิยายภาพ',
+            icon: Icon(
+              _vn ? Icons.chat_bubble_outline_rounded : Icons.auto_stories_rounded,
+            ),
+            onPressed: () => setState(() => _vn = !_vn),
+          ),
           TranslationControls(source: _session.resourceUid.split(':').first),
           PopupMenuButton<String>(
             tooltip: tr('更多'),
@@ -737,6 +873,9 @@ class _TavernChatPageState extends State<TavernChatPage>
                 ),
               ),
             ),
+            if (_vn)
+              Expanded(child: _vnStage(context))
+            else
             Expanded(
               child: ListView.builder(
                 controller: _scroll,

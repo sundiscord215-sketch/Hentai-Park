@@ -416,7 +416,7 @@ TavernPrompt _buildTavernPrompt(
     if (continuation)
       {
         'role': 'user',
-        'content': 'Continue the last character reply exactly from where it stopped. Do not repeat the existing text.',
+        'content': 'Continue the story with a new character reply that picks up right after the last reply. Do not repeat or rewrite any existing text.',
       },
   ];
   final budget = config.contextTokens - config.maxTokens - 256;

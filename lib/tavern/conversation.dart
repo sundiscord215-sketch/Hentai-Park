@@ -61,12 +61,6 @@ class TavernConversation extends ChangeNotifier {
         session.alternatives
             .putIfAbsent('${session.messages.length - 1}', () => [])
             .add(message);
-      } else if (pending['mode'] == 'continuation' &&
-          session.messages.isNotEmpty &&
-          session.messages.last['role'] == 'assistant') {
-        message['content'] =
-            '${session.messages.last['content']}${message['content']}';
-        session.messages[session.messages.length - 1] = message;
       } else {
         session.messages.add(message);
       }
@@ -292,18 +286,16 @@ class TavernConversation extends ChangeNotifier {
       if (started && draft.isNotEmpty) {
         // 重生成失败保留旧回复；新消息和续写保留已经收到的文本。
         if (!regenerate || failure == null) {
-          final prefix = continuation && previous != null
-              ? previous['content'] ?? ''
-              : '';
           final message = <String, String>{
             'role': 'assistant',
             'name': speakerName,
-            'content': '$prefix$draft',
+            'content': draft,
             'status':
                 failure?.code ??
                 (generation.finishReason == 'length' ? 'length' : 'complete'),
           };
-          if (previous != null) session.messages.removeLast();
+          // 续写作为新的消息块追加，不改动上一条回复。
+          if (previous != null && !continuation) session.messages.removeLast();
           if (regenerate && previous != null) {
             session.alternatives
                 .putIfAbsent('${session.messages.length}', () => [])
