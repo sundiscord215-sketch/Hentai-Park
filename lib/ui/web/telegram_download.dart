@@ -13,12 +13,20 @@ const telegramDownloadScript = r'''
   if (window.__tgdl) return;
   window.__tgdl = 1;
   var CH = 524288;
-  var btn = document.createElement('div');
-  btn.style.cssText = 'position:fixed;right:12px;bottom:96px;z-index:2147483647;min-width:46px;height:46px;padding:0 10px;' +
-    'border-radius:23px;background:rgba(0,0,0,.72);color:#fff;font:600 14px sans-serif;display:none;align-items:center;' +
-    'justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5)';
-  btn.textContent = '\u2B07';
-  var busy = false;
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  function mk(css, text) {
+    var d = document.createElement('div');
+    d.style.cssText = css;
+    d.textContent = text;
+    return d;
+  }
+  var base = 'position:fixed;right:12px;z-index:2147483647;min-width:46px;height:46px;padding:0 10px;border-radius:23px;' +
+    'background:rgba(0,0,0,.72);color:#fff;font:600 14px sans-serif;display:none;align-items:center;justify-content:center;' +
+    'box-shadow:0 2px 8px rgba(0,0,0,.5)';
+  var btn = mk(base + ';bottom:96px', '\u2B07');      // saves the item open in the viewer
+  var qbtn = mk(base + ';bottom:150px', '');           // queue status, tap to stop
+  var busy = false, running = false, stop = false, queue = [];
+
   function viewer() { return document.querySelector('.media-viewer-whole'); }
   function target() {
     var root = viewer();
@@ -35,7 +43,7 @@ const telegramDownloadScript = r'''
       var a = (im.naturalWidth || 0) * (im.naturalHeight || 0);
       if (im.src && a > area) { area = a; best = im; }
     }
-    return best ? { el: best, src: best.currentSrc || best.src, video: false } : null;
+    return best ? { el: best, src: best.currentSrc || best.src, video: false, area: area } : null;
   }
   function b64(u8) {
     var s = '';
@@ -56,9 +64,7 @@ const telegramDownloadScript = r'''
   function send(id, seq, bytes, done, e) {
     return window.flutter_inappwebview.callHandler('tgdl', id, seq, b64(bytes), done, e);
   }
-  async function run() {
-    var t = target();
-    if (!t) { btn.textContent = '\u2716'; return; }
+  async function run(t, onPct) {
     var id = 'd' + Date.now().toString(36), start = 0, total = 0, seq = 0, e = t.video ? 'mp4' : 'jpg';
     while (true) {
       var end = start + CH - 1;
@@ -75,19 +81,137 @@ const telegramDownloadScript = r'''
       var done = whole || buf.length === 0 || (total > 0 && start >= total) || (!total && buf.length < CH);
       var ok = await send(id, seq++, buf, done, e);
       if (ok !== 'ok') throw new Error('save');
-      if (total) btn.textContent = Math.min(99, Math.floor(start * 100 / total)) + '%';
+      if (total && onPct) onPct(Math.min(99, Math.floor(start * 100 / total)));
       if (done) break;
     }
   }
+
+  // Manual button inside the viewer (single item).
   btn.addEventListener('click', async function (ev) {
     ev.stopPropagation(); ev.preventDefault();
-    if (busy) return;
+    if (busy || running) return;
     busy = true;
-    try { await run(); btn.textContent = '\u2714'; } catch (x) { window.__tgdlErr = String(x); btn.textContent = '\u2716'; }
+    try {
+      var t = target();
+      if (!t) throw new Error('no media');
+      await run(t, function (p) { btn.textContent = p + '%'; });
+      btn.textContent = '\u2714';
+    } catch (x) { window.__tgdlErr = String(x); btn.textContent = '\u2716'; }
     setTimeout(function () { btn.textContent = '\u2B07'; busy = false; }, 2500);
   }, true);
+
+  // Real taps in Telegram K are touch events on handhelds; fire both kinds so the viewer opens either way.
+  function fire(el, type, cls) {
+    try { el.dispatchEvent(new cls(type, { bubbles: true, cancelable: true, view: window })); } catch (_) {}
+  }
+  function tap(el) {
+    fire(el, 'touchstart', window.TouchEvent || Event);
+    fire(el, 'touchend', window.TouchEvent || Event);
+  }
+  function click(el) {
+    fire(el, 'mousedown', MouseEvent); fire(el, 'mouseup', MouseEvent); fire(el, 'click', MouseEvent);
+  }
+  async function openViewer(el) {
+    tap(el);
+    for (var i = 0; i < 6 && !viewer(); i++) await sleep(150);
+    if (!viewer()) { click(el); for (var k = 0; k < 10 && !viewer(); k++) await sleep(150); }
+    return !!viewer();
+  }
+  async function closeViewer() {
+    for (var n = 0; n < 3 && viewer(); n++) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+      await sleep(500);
+      if (!viewer()) break;
+      var back = document.querySelector('.media-viewer-topbar-left button');
+      if (back) { tap(back); click(back); await sleep(500); }
+    }
+  }
+  async function waitMedia() {
+    var last = -1, same = 0, t = null;
+    for (var i = 0; i < 40; i++) {
+      await sleep(300);
+      t = target();
+      if (!t) continue;
+      if (t.video) return t;
+      if (t.area === last) same++; else { same = 0; last = t.area; }
+      if (same >= 2 && i >= 3) return t;
+    }
+    return t;
+  }
+
+  function setBadge(job, text) { job.badge.textContent = text; }
+  function refreshQ() {
+    var left = queue.length + (running ? 1 : 0);
+    qbtn.style.display = left > 0 || qbtn.__flash ? 'flex' : 'none';
+  }
+  async function pump() {
+    if (running) return;
+    running = true; stop = false;
+    var okCount = 0, failCount = 0, total = queue.length;
+    while (queue.length && !stop) {
+      var job = queue.shift(), idx = total - queue.length;
+      qbtn.textContent = idx + '/' + total;
+      refreshQ();
+      try {
+        setBadge(job, '\u23F3');
+        if (!viewer()) { if (!(await openViewer(job.el))) throw new Error('open'); }
+        var t = await waitMedia();
+        if (!t) throw new Error('media');
+        await run(t, function (p) { setBadge(job, p + '%'); qbtn.textContent = idx + '/' + total + ' \u00B7 ' + p + '%'; });
+        setBadge(job, '\u2714'); job.state = 'done'; okCount++;
+      } catch (x) {
+        window.__tgdlErr = String(x);
+        setBadge(job, '\u2716'); job.state = 'err'; failCount++;
+      }
+      await closeViewer();
+      await sleep(300);
+    }
+    queue.forEach(function (j) { setBadge(j, '\u2B07'); j.state = ''; });
+    queue = [];
+    running = false;
+    qbtn.textContent = (stop ? '\u23F9 ' : '\u2714 ') + okCount + (failCount ? ' / \u2716 ' + failCount : '');
+    qbtn.__flash = true; refreshQ();
+    setTimeout(function () { qbtn.__flash = false; refreshQ(); }, 4000);
+  }
+  qbtn.addEventListener('click', function (ev) {
+    ev.stopPropagation(); ev.preventDefault();
+    if (running) stop = true;
+  }, true);
+
+  function decorate() {
+    var sel = '.bubble .album-item-media, .bubble .attachment.media-container, .bubble .attachment > .media-container';
+    var els = document.querySelectorAll(sel);
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.__pktg) continue;
+      if (!el.querySelector('img, video, canvas')) continue;
+      if (el.closest('.sticker, .document, .media-sticker-wrapper')) continue;
+      el.__pktg = 1;
+      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+      var badge = mk('position:absolute;top:4px;left:4px;z-index:5;min-width:30px;height:30px;padding:0 6px;border-radius:15px;' +
+        'background:rgba(0,0,0,.65);color:#fff;font:600 13px sans-serif;display:flex;align-items:center;justify-content:center', '\u2B07');
+      (function (el, badge) {
+        var job = { el: el, badge: badge, state: '' };
+        var on = function (ev) {
+          ev.stopPropagation(); ev.preventDefault();
+          if (ev.type !== 'click') return;
+          if (job.state === 'queued' || job.state === 'run') return;
+          job.state = 'queued'; setBadge(job, '\u23F3');
+          queue.push(job); refreshQ(); pump();
+        };
+        ['pointerdown', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(function (n) {
+          badge.addEventListener(n, on, true);
+        });
+      })(el, badge);
+      el.appendChild(badge);
+    }
+  }
   document.documentElement.appendChild(btn);
-  setInterval(function () { btn.style.display = viewer() ? 'flex' : 'none'; }, 600);
+  document.documentElement.appendChild(qbtn);
+  setInterval(function () {
+    btn.style.display = viewer() && !running ? 'flex' : 'none';
+    decorate();
+  }, 800);
 })();
 ''';
 
