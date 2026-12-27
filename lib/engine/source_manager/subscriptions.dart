@@ -107,16 +107,20 @@ mixin _SubscriptionApi on _SourceRegistry {
     String? cursor,
     String? query,
     CancelToken? cancelToken,
-  }) async => SubscriptionTargetPage(
-    (await _call(key, 'subscription.targets', [
+  }) async {
+    final result = await _call(key, 'subscription.targets', [
       {
         'mode': 'page',
         'kind': ?kind,
         'cursor': ?cursor,
         if (query != null && query.trim().isNotEmpty) 'query': query.trim(),
       },
-    ], cancelToken: cancelToken)) as Map,
-  );
+    ], cancelToken: cancelToken);
+    // Plugins without paging return a plain list of targets.
+    return SubscriptionTargetPage(
+      result is List ? {'targets': result} : result as Map,
+    );
+  }
 
   Future<SubscriptionPage> subscriptionPosts(
     String key,
