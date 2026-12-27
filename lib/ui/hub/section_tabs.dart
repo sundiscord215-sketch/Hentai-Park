@@ -56,6 +56,7 @@ class SectionTabs extends StatelessWidget {
           children: [
             tab(Section.general, tr('通用')),
             tab(Section.nsfw, 'NSFW'),
+            tab(Section.og, 'OG'),
           ],
         );
       },

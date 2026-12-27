@@ -29,7 +29,15 @@ import 'sites_page.dart';
 
 /// 发现: search first, then 继续看, then one shelf per category (or per site inside a category).
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.destination, this.onOpenHistory});
+  const HomePage({
+    super.key,
+    this.destination,
+    this.onOpenHistory,
+    this.og = false,
+  });
+
+  /// The OG tab: the app's original discovery page instead of the hub cards.
+  final bool og;
   final ValueNotifier<DiscoveryDestination>? destination;
   final ValueChanged<ContentScope>? onOpenHistory;
   @override
@@ -134,7 +142,7 @@ class _HomePageState extends State<HomePage> {
     return ListenableBuilder(
       listenable: _domainOrder,
       builder: (context, _) => Scaffold(
-        appBar: selected == const DiscoveryDestination.all()
+        appBar: selected == const DiscoveryDestination.all() && !widget.og
             ? null
             : _header(context, selected),
         body: Column(
@@ -158,7 +166,8 @@ class _HomePageState extends State<HomePage> {
                         enabled: destination == selected,
                         child: ExcludeFocus(
                           excluding: destination != selected,
-                          child: destination == const DiscoveryDestination.all()
+                          child: destination == const DiscoveryDestination.all() &&
+                                  !widget.og
                               ? const HubHome()
                               : Column(
                                   children: [

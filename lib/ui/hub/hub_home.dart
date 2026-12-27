@@ -1,3 +1,4 @@
+import '../home/home_page.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/content_scope.dart';
@@ -122,8 +123,14 @@ class HubHome extends StatefulWidget {
 
 class _HubHomeState extends State<HubHome> {
   late final PageController _pages = PageController(
-    initialPage: Sections.current.value == Section.nsfw ? 1 : 0,
+    initialPage: _pageOf(Sections.current.value),
   );
+
+  static int _pageOf(Section s) => switch (s) {
+    Section.general => 0,
+    Section.nsfw => 1,
+    Section.og => 2,
+  };
 
   @override
   void initState() {
@@ -142,7 +149,7 @@ class _HubHomeState extends State<HubHome> {
   /// A tap on the General / NSFW tab slides the pages instead of jumping.
   void _follow() {
     if (!_pages.hasClients) return;
-    final want = Sections.current.value == Section.nsfw ? 1 : 0;
+    final want = _pageOf(Sections.current.value);
     final now = _pages.page ?? want.toDouble();
     if ((now - want).abs() < 0.5) return;
     _pages.animateToPage(
@@ -294,10 +301,11 @@ class _HubHomeState extends State<HubHome> {
               child: PageView(
                 controller: _pages,
                 onPageChanged: (i) => Sections.current.value =
-                    i == 1 ? Section.nsfw : Section.general,
+                    Section.values[i.clamp(0, 2)],
                 children: [
                   _sectionPage(context, Section.general),
                   _sectionPage(context, Section.nsfw),
+                  const HomePage(og: true),
                 ],
               ),
             ),
