@@ -799,6 +799,9 @@ class SourceManifest {
   bool get browsesSite => json['siteBrowse'] == true;
 
   /// Source key that downloads what the site page shows (a separate account), or ''.
+  /// Site pages shown full screen with only a tiny floating menu (X, Telegram).
+  bool get siteImmersive => json['siteImmersive'] == true || siteDownloadVia.isNotEmpty;
+
   String get siteDownloadVia =>
       json['siteDownloadVia'] is String ? json['siteDownloadVia'] as String : '';
 

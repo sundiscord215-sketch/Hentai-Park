@@ -144,7 +144,8 @@ class _SourceWebPageState extends State<SourceWebPage> {
         SourceManager.instance.manifest(widget.source)?.siteDownloadVia ?? '';
     final name =
         SourceManager.instance.manifest(widget.source)?.name ?? widget.source;
-    final immersive = via.isNotEmpty;
+    final immersive =
+        SourceManager.instance.manifest(widget.source)?.siteImmersive ?? false;
     return PopScope(
       canPop: !immersive,
       onPopInvokedWithResult: (didPop, _) async {
@@ -278,7 +279,8 @@ class _SourceWebPageState extends State<SourceWebPage> {
   /// Custom build, site sources with a download source (X): the page fills the screen; only a tiny floating
   /// button remains, and it opens a menu with the actions the app bar used to hold.
   Widget _wrap(String via, Widget child) {
-    if (via.isEmpty) return child;
+    final manifest = SourceManager.instance.manifest(widget.source);
+    if (!(manifest?.siteImmersive ?? false)) return child;
     return SafeArea(
       child: Stack(
         children: [
@@ -325,12 +327,22 @@ class _SourceWebPageState extends State<SourceWebPage> {
                       if (mounted) Navigator.of(context).pop();
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'back', child: Text('ย้อนกลับ')),
-                  PopupMenuItem(value: 'reload', child: Text('รีเฟรช')),
-                  PopupMenuItem(value: 'download', child: Text('โหลดโพสต์ที่เปิดอยู่')),
-                  PopupMenuItem(value: 'open', child: Text('เปิดในเบราว์เซอร์')),
-                  PopupMenuItem(value: 'exit', child: Text('ออกจากหน้า X')),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'back', child: Text('ย้อนกลับ')),
+                  const PopupMenuItem(value: 'reload', child: Text('รีเฟรช')),
+                  if (via.isNotEmpty)
+                    const PopupMenuItem(
+                      value: 'download',
+                      child: Text('โหลดโพสต์ที่เปิดอยู่'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'open',
+                    child: Text('เปิดในเบราว์เซอร์'),
+                  ),
+                  PopupMenuItem(
+                    value: 'exit',
+                    child: Text('ออกจากหน้า ${manifest?.name ?? ''}'),
+                  ),
                 ],
               ),
             ),

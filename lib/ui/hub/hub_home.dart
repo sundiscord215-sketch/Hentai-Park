@@ -98,6 +98,7 @@ const hubGroups = <HubGroup>[
       'eporner',
       'thumbzilla',
       'x',
+      'telegram',
     ],
     ContentScope.all(),
   ),

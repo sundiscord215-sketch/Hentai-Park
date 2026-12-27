@@ -715,6 +715,7 @@
       chat: pick(def.chat || {}),
       postShortVideos: def.postShortVideos === true,
       siteBrowse: def.siteBrowse === true,
+      siteImmersive: def.siteImmersive === true,
       siteDownloadVia: typeof def.siteDownloadVia === 'string' ? def.siteDownloadVia : '',
       exclusiveSession: def.exclusiveSession === true,
       subscription: pick(def.subscription ? {hint:def.subscription.hint || '',joinedTargets:typeof def.subscription.targets === 'function',joinedCreators:def.subscription.joinedCreators === true,communities:def.subscription.communities === true,communityHint:def.subscription.communityHint || '',communityExample:def.subscription.communityExample || ''} : null),

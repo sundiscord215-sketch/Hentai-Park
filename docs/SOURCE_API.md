@@ -483,6 +483,7 @@ WorkItem 的全部字段，再加：
 
 ### 整站浏览：`siteBrowse`（自定义构建）
 
+- `siteImmersive: true`：站点页全屏显示，仅保留悬浮菜单（X、Telegram）。
 - `siteBrowse: true`：打开作品时不进入详情页，而是在应用内的原站页面（`SourceWebPage`）打开 `detail(id).url`，使用该源自己的 Cookie 分区。插件自己不需要请求原站接口。
 - `siteDownloadVia: '<源 key>'`：原站页面工具栏出现下载按钮，把当前页面中的帖子编号交给该源（使用另一个账号）的详情页，由它的 `videos()` 解析并走应用的普通下载。
 - `exclusiveSession: true`：浏览器的站点 Cookie 由系统共享。该源的页面或登录页打开时，先清除该源声明站点的浏览器 Cookie，再恢复该源自己的 Cookie 罐，使同一站点的两个源（如 `x` 与 `xdl`）互不借用登录态。
