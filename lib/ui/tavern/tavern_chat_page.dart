@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import '../../core/localization.dart';
+import '../../tavern/client.dart';
 import '../../tavern/conversation.dart';
 import '../../tavern/models.dart';
 import '../../tavern/store.dart';
@@ -43,6 +44,8 @@ class _TavernChatPageState extends State<TavernChatPage>
   bool _leaving = false;
   bool _editing = false;
   bool _vn = false;
+  bool _choosing = false;
+  List<String> _choices = const [];
   SavedTavernResource? _portrait;
   TavernSession get _session => _chat.session;
   bool get _sending => _chat.busy || _editing;
@@ -106,6 +109,7 @@ class _TavernChatPageState extends State<TavernChatPage>
   }) async {
     if (_sending) return;
     if (send && _input.text.trim().isEmpty) return;
+    if (_choices.isNotEmpty) setState(() => _choices = const []);
     final text = send ? _input.text : null;
     if (send) _input.clear();
     await _chat.generate(
@@ -123,6 +127,64 @@ class _TavernChatPageState extends State<TavernChatPage>
       context.toast(tr('请先配置 AI 服务'));
       await Nav.push(context, const TavernSettingsPage());
     }
+  }
+
+  Future<void> _suggest() async {
+    if (_sending || _choosing) return;
+    setState(() {
+      _choosing = true;
+      _choices = const [];
+    });
+    try {
+      final list = await _chat.suggestChoices();
+      if (!mounted) return;
+      setState(() => _choices = list);
+      if (list.isEmpty) context.toast('AI ไม่ได้เสนอตัวเลือก ลองอีกครั้ง');
+    } catch (e) {
+      if (!mounted) return;
+      final configuration = e is TavernApiException && e.code == 'configuration';
+      context.toast(configuration ? tr('请先配置 AI 服务') : 'สร้างตัวเลือกไม่สำเร็จ');
+    } finally {
+      if (mounted) setState(() => _choosing = false);
+    }
+  }
+
+  Widget _choiceBar() {
+    if (!_choosing && _choices.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.s),
+      child: _choosing
+          ? const LinearProgressIndicator(minHeight: 2)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final choice in _choices)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Gap.xs),
+                    child: OutlinedButton(
+                      onPressed: _sending
+                          ? null
+                          : () {
+                              setState(() => _choices = const []);
+                              _input.text = choice;
+                              _generate(send: true);
+                            },
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(choice),
+                      ),
+                    ),
+                  ),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: () => setState(() => _choices = const []),
+                    child: const Text('ปิด'),
+                  ),
+                ),
+              ],
+            ),
+    );
   }
 
   Future<void> _save() async {
@@ -705,6 +767,12 @@ class _TavernChatPageState extends State<TavernChatPage>
       children: [
         if (last && !user)
           FilledButton.tonalIcon(
+            onPressed: _suggest,
+            icon: const Icon(Icons.alt_route_rounded, size: 18),
+            label: const Text('ตัวเลือก'),
+          ),
+        if (last && !user)
+          FilledButton.tonalIcon(
             onPressed: () => _generate(continuation: true),
             icon: const Icon(Icons.auto_awesome_rounded, size: 18),
             label: Text(tr('续写')),
@@ -1044,6 +1112,7 @@ class _TavernChatPageState extends State<TavernChatPage>
               ),
             ),
             _statusBar(context),
+            _choiceBar(),
             if (!_following && !_chat.busy)
               Padding(
                 padding: const EdgeInsets.only(bottom: Gap.xs),

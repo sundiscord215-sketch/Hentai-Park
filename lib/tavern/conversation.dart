@@ -165,6 +165,67 @@ class TavernConversation extends ChangeNotifier {
     return copy;
   }
 
+  /// 让 AI 为用户下一步提出几个简短选项；不修改会话，也不占用 busy 状态。
+  Future<List<String>> suggestChoices() async {
+    if (session.messages.isEmpty ||
+        session.messages.last['role'] != 'assistant') {
+      return const [];
+    }
+    await TavernApiSettings.instance.load();
+    final config = TavernApiSettings.instance.config;
+    if (!config.configured) throw const TavernApiException('configuration');
+    final promptSession = TavernSession.fromJson(
+      jsonDecode(jsonEncode(session.toJson())) as Map,
+    );
+    final books = <TavernResource>[];
+    for (final uid in promptSession.books) {
+      final saved = await TavernStore.instance.get(uid);
+      if (saved != null) books.add(saved.resource);
+    }
+    final prompt = await buildTranslatedTavernPrompt(
+      promptSession,
+      books,
+      config: config,
+      continuation: true,
+    );
+    final messages = [...prompt.messages];
+    if (messages.isNotEmpty &&
+        (messages.last['content'] ?? '').startsWith('Continue the story')) {
+      messages.removeLast();
+    }
+    messages.add({
+      'role': 'user',
+      'content':
+          'Stop roleplaying. Based on the story so far, propose exactly 3 distinct short options for what the user could do or say next, written from the user\'s point of view, each under 20 words, in the same language as the story. Output only a JSON array of 3 strings, nothing else.',
+    });
+    final key = await TavernApiSettings.instance.apiKey();
+    final generation = TavernGeneration();
+    var out = '';
+    await for (final delta in generation.send(
+      config: config,
+      apiKey: key,
+      messages: messages,
+    )) {
+      out += delta;
+    }
+    final match = RegExp(r'\[[\s\S]*\]').firstMatch(out);
+    if (match != null) {
+      try {
+        final list = jsonDecode(match.group(0)!) as List;
+        final items = [
+          for (final e in list)
+            if (e is String && e.trim().isNotEmpty) e.trim(),
+        ];
+        if (items.isNotEmpty) return items.take(4).toList();
+      } catch (_) {}
+    }
+    return [
+      for (final line in out.split('\n'))
+        if (line.trim().replaceFirst(RegExp(r'^[-*\d.\s)]+'), '').isNotEmpty)
+          line.trim().replaceFirst(RegExp(r'^[-*\d.\s)]+'), ''),
+    ].take(4).toList();
+  }
+
   Future<void> generate({
     String? text,
     bool regenerate = false,
