@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../library/telegram_link.dart';
-import '../widgets/common.dart';
+import '../theme.dart';
 
 /// The last link text we already acted on (or declined), so the clipboard prompt is not repeated.
 String? lastHandledClipboard;
