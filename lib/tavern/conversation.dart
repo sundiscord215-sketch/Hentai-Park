@@ -319,10 +319,37 @@ class TavernConversation extends ChangeNotifier {
       trimmed = prompt.trimmedHistory;
       final key = await TavernApiSettings.instance.apiKey();
       started = true;
+      final reference = session.messages.reversed
+          .where((m) => m['role'] == 'assistant')
+          .map((m) => m['content'] ?? '')
+          .firstOrNull;
+      var attempt = 0;
+      while (true) {
       await for (final delta in generation.send(
-        config: config,
+        config: attempt == 0
+            ? config
+            : TavernApiConfig(
+                baseUrl: config.baseUrl,
+                model: config.model,
+                temperature: (config.temperature + 0.3).clamp(0.0, 2.0),
+                maxTokens: config.maxTokens,
+                secretRef: config.secretRef,
+                contextTokens: config.contextTokens,
+                systemPrompt: config.systemPrompt,
+                frequencyPenalty: config.frequencyPenalty,
+                presencePenalty: config.presencePenalty,
+              ),
         apiKey: key,
-        messages: prompt.messages,
+        messages: attempt == 0
+            ? prompt.messages
+            : [
+                ...prompt.messages,
+                {
+                  'role': 'user',
+                  'content':
+                      'Your previous attempt repeated an earlier reply. Write a clearly different reply that responds to the latest user message and moves the scene forward. Do not reuse earlier sentences.',
+                },
+              ],
       )) {
         draft += delta;
         session.pendingReply = {
@@ -340,6 +367,17 @@ class TavernConversation extends ChangeNotifier {
           unawaited(checkpoint());
         }
         _notify();
+      }
+      if (attempt == 0 &&
+          reference != null &&
+          isNearDuplicate(draft, reference)) {
+        attempt++;
+        draft = '';
+        session.pendingReply = null;
+        _notify();
+        continue;
+      }
+      break;
       }
     } catch (error) {
       failure = error is TavernApiException
@@ -387,4 +425,22 @@ class TavernConversation extends ChangeNotifier {
     cancel();
     super.dispose();
   }
+}
+
+
+/// 字符 4-gram 相似度，适用于泰语等无空格语言。
+bool isNearDuplicate(String a, String b) {
+  String norm(String t) => t.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+  final x = norm(a);
+  final y = norm(b);
+  if (x.length < 20 || y.length < 20) return false;
+  if (x == y) return true;
+  Set<String> grams(String t) => {
+    for (var i = 0; i + 4 <= t.length; i++) t.substring(i, i + 4),
+  };
+  final gx = grams(x);
+  final gy = grams(y);
+  final inter = gx.intersection(gy).length;
+  final union = gx.length + gy.length - inter;
+  return union > 0 && inter / union > 0.8;
 }

@@ -430,8 +430,15 @@ TavernPrompt _buildTavernPrompt(
       tail.fold<int>(0, (n, m) => n + estimateTavernTokens(m['content']!));
   if (used >= budget) throw const TavernApiException('context_too_large');
   final selected = <Map<String, String>>[];
+  final seenAssistant = <String>{};
   for (final message in session.messages.reversed) {
     final body = message['content'] ?? '';
+    // 完全相同的旧 AI 回复只保留最新一条，避免模型照抄形成死循环。
+    if (message['role'] == 'assistant' &&
+        body.trim().length > 20 &&
+        !seenAssistant.add(body.trim())) {
+      continue;
+    }
     final content = session.cast.isNotEmpty && message['name'] != null
         ? '${message['name']}: $body'
         : body;
