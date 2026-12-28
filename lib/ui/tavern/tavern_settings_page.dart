@@ -18,6 +18,8 @@ class _TavernSettingsPageState extends State<TavernSettingsPage> {
   final _key = TextEditingController();
   final _systemPrompt = TextEditingController();
   final _temperature = TextEditingController();
+  final _freq = TextEditingController();
+  final _pres = TextEditingController();
   final _tokens = TextEditingController();
   final _context = TextEditingController();
   bool _loading = true;
@@ -47,6 +49,8 @@ class _TavernSettingsPageState extends State<TavernSettingsPage> {
       _model.text = config.model;
       _systemPrompt.text = config.systemPrompt ?? '';
       _temperature.text = config.temperature.toString();
+      _freq.text = config.frequencyPenalty.toString();
+      _pres.text = config.presencePenalty.toString();
       _tokens.text = config.maxTokens.toString();
       _context.text = config.contextTokens.toString();
       _hasStoredKey = config.secretRef.isNotEmpty;
@@ -60,9 +64,15 @@ class _TavernSettingsPageState extends State<TavernSettingsPage> {
 
   Future<void> _save() async {
     final temperature = double.tryParse(_temperature.text.trim());
+    final freq = _freq.text.trim().isEmpty ? 0.0 : double.tryParse(_freq.text.trim());
+    final pres = _pres.text.trim().isEmpty ? 0.0 : double.tryParse(_pres.text.trim());
     final tokens = int.tryParse(_tokens.text.trim());
     final contextTokens = int.tryParse(_context.text.trim());
-    if (temperature == null || tokens == null || contextTokens == null) {
+    if (temperature == null ||
+        tokens == null ||
+        contextTokens == null ||
+        freq == null ||
+        pres == null) {
       context.toast(tr('模型配置无效'));
       return;
     }
@@ -75,6 +85,8 @@ class _TavernSettingsPageState extends State<TavernSettingsPage> {
         temperature: temperature,
         maxTokens: tokens,
         contextTokens: contextTokens,
+        frequencyPenalty: freq,
+        presencePenalty: pres,
         newKey: _key.text,
         clearKey: _clearStoredKey && _key.text.trim().isEmpty,
         systemPrompt: promptText.trim().isEmpty ? null : promptText,
@@ -158,6 +170,8 @@ class _TavernSettingsPageState extends State<TavernSettingsPage> {
       _key,
       _systemPrompt,
       _temperature,
+      _freq,
+      _pres,
       _tokens,
       _context,
     ]) {
@@ -281,6 +295,31 @@ class _TavernSettingsPageState extends State<TavernSettingsPage> {
                             decoration: InputDecoration(
                               labelText: tr('温度'),
                               helperText: '0–2',
+                            ),
+                          ),
+                          const SizedBox(height: Gap.l),
+                          TextField(
+                            controller: _freq,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Frequency penalty (กันคำซ้ำ)',
+                              helperText:
+                                  '0 = ปิด · แนะนำ 0.3–0.6 · บางรุ่น/โหมดคิดไม่รองรับ ให้ใส่ 0',
+                            ),
+                          ),
+                          const SizedBox(height: Gap.l),
+                          TextField(
+                            controller: _pres,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                              signed: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Presence penalty (กันเรื่องวน)',
+                              helperText: '0 = ปิด · แนะนำ 0.2–0.4',
                             ),
                           ),
                           const SizedBox(height: Gap.l),

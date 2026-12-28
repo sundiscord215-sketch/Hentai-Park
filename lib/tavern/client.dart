@@ -163,6 +163,10 @@ class TavernGeneration {
           'stream': true,
           'temperature': config.temperature,
           'max_tokens': config.maxTokens,
+          if (config.frequencyPenalty != 0)
+            'frequency_penalty': config.frequencyPenalty,
+          if (config.presencePenalty != 0)
+            'presence_penalty': config.presencePenalty,
         }),
       );
       final response = await request.close().timeout(
@@ -417,7 +421,7 @@ TavernPrompt _buildTavernPrompt(
     if (continuation)
       {
         'role': 'user',
-        'content': 'Continue the story with a new character reply that picks up right after the last reply. Do not repeat or rewrite any existing text.',
+        'content': 'Continue the story with a new character reply that picks up right after the last reply. Move the story forward: introduce a new event, action or line of dialogue. Do not repeat, rephrase or summarize anything already said, and avoid reusing earlier phrases or sentence openings.',
       },
   ];
   final budget = config.contextTokens - config.maxTokens - 256;

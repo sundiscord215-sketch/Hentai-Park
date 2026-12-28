@@ -515,7 +515,11 @@ class TavernApiConfig {
     this.secretRef = '',
     this.contextTokens = 65536,
     this.systemPrompt,
+    this.frequencyPenalty = 0,
+    this.presencePenalty = 0,
   });
+  final double frequencyPenalty;
+  final double presencePenalty;
   final String baseUrl;
   final String model;
   final double temperature;
@@ -532,6 +536,8 @@ class TavernApiConfig {
     'maxTokens': maxTokens,
     'secretRef': secretRef,
     'contextTokens': contextTokens,
+    if (frequencyPenalty != 0) 'frequencyPenalty': frequencyPenalty,
+    if (presencePenalty != 0) 'presencePenalty': presencePenalty,
     if (systemPrompt != null) 'systemPrompt': systemPrompt,
   };
   factory TavernApiConfig.fromJson(Map value) => TavernApiConfig(
@@ -541,6 +547,8 @@ class TavernApiConfig {
     maxTokens: (value['maxTokens'] as num?)?.toInt() ?? 4096,
     secretRef: value['secretRef'] is String ? value['secretRef'] as String : '',
     contextTokens: (value['contextTokens'] as num?)?.toInt() ?? 65536,
+    frequencyPenalty: (value['frequencyPenalty'] as num?)?.toDouble() ?? 0,
+    presencePenalty: (value['presencePenalty'] as num?)?.toDouble() ?? 0,
     systemPrompt: value['systemPrompt'] is String
         ? value['systemPrompt'] as String
         : null,
@@ -601,6 +609,8 @@ class TavernApiSettings extends ChangeNotifier {
     bool clearKey = false,
     String? systemPrompt,
     int contextTokens = 65536,
+    double frequencyPenalty = 0,
+    double presencePenalty = 0,
   }) async {
     await load();
     final uri = validateBaseUrl(baseUrl);
@@ -614,6 +624,12 @@ class TavernApiSettings extends ChangeNotifier {
         temperature < 0 ||
         temperature > 2 ||
         maxTokens < 1 ||
+        !frequencyPenalty.isFinite ||
+        !presencePenalty.isFinite ||
+        frequencyPenalty < -2 ||
+        frequencyPenalty > 2 ||
+        presencePenalty < -2 ||
+        presencePenalty > 2 ||
         maxTokens > 32768) {
       throw const FormatException('模型配置无效');
     }
@@ -642,6 +658,8 @@ class TavernApiSettings extends ChangeNotifier {
       secretRef: ref,
       contextTokens: contextTokens,
       systemPrompt: systemPrompt,
+      frequencyPenalty: frequencyPenalty,
+      presencePenalty: presencePenalty,
     );
     try {
       _store.save(next.toJson());
