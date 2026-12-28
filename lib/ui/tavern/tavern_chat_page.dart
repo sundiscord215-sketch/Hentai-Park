@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:file_picker/file_picker.dart';
@@ -8,6 +9,8 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import '../../core/localization.dart';
 import '../../tavern/client.dart';
 import '../../tavern/conversation.dart';
+import '../../tavern/expressions.dart';
+import '../../tavern/segments.dart';
 import '../../tavern/models.dart';
 import '../../tavern/store.dart';
 import '../../tavern/transfer.dart';
@@ -44,6 +47,9 @@ class _TavernChatPageState extends State<TavernChatPage>
   bool _leaving = false;
   bool _editing = false;
   bool _vn = false;
+  int _seg = 0;
+  int _segMessage = -1;
+  Map<String, File> _expr = {};
   bool _choosing = false;
   List<String> _choices = const [];
   SavedTavernResource? _portrait;
@@ -66,6 +72,7 @@ class _TavernChatPageState extends State<TavernChatPage>
       ..addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
     _input.text = _session.inputDraft;
+    unawaited(_loadExpr());
     unawaited(_chat.checkpoint());
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     _scroll.addListener(() {
@@ -630,6 +637,11 @@ class _TavernChatPageState extends State<TavernChatPage>
       );
 
   /// 视觉小说模式：背景与立绘使用角色卡图片，下方为对话框，只显示最新一条角色回复。
+  Future<void> _loadExpr() async {
+    final map = await TavernExpressions.load(_session.resourceUid);
+    if (mounted) setState(() => _expr = map);
+  }
+
   Widget _vnStage(BuildContext context) {
     final saved = _portrait;
     final image = saved != null && saved.bytes.isNotEmpty
@@ -650,6 +662,26 @@ class _TavernChatPageState extends State<TavernChatPage>
     final text = streaming
         ? _chat.draft
         : (hasReply ? (messages[lastIndex]['content'] ?? '') : '');
+    final segments = (!streaming && hasReply)
+        ? splitTavernMessage(text, defaultSpeaker: speaker)
+        : const <TavernSegment>[];
+    if (_segMessage != lastIndex) {
+      _segMessage = lastIndex;
+      _seg = 0;
+    }
+    if (_seg >= segments.length) _seg = segments.isEmpty ? 0 : segments.length - 1;
+    final current = segments.isEmpty ? null : segments[_seg];
+    String? tagOf(bool bg) {
+      for (var i = _seg; i >= 0 && i < segments.length; i--) {
+        final t = segments[i].image;
+        if (t == null) continue;
+        final isBg = t.startsWith('bg_');
+        if (isBg == bg) return t;
+      }
+      return null;
+    }
+    final spriteFile = _expr[TavernExpressions.sanitize(tagOf(false) ?? '')];
+    final bgFile = _expr[TavernExpressions.sanitize(tagOf(true) ?? '')];
     final lastUser = messages.isNotEmpty && messages.last['role'] == 'user'
         ? messages.last['content'] ?? ''
         : '';
@@ -657,7 +689,11 @@ class _TavernChatPageState extends State<TavernChatPage>
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (image != null)
+        if (bgFile != null)
+          Positioned.fill(
+            child: Image.file(bgFile, fit: BoxFit.cover, gaplessPlayback: true),
+          )
+        else if (image != null)
           Positioned.fill(
             child: ImageFiltered(
               imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
@@ -677,7 +713,17 @@ class _TavernChatPageState extends State<TavernChatPage>
             ),
           ),
         Positioned.fill(child: ColoredBox(color: Colors.black.withValues(alpha: 0.35))),
-        if (image != null)
+        if (spriteFile != null)
+          Positioned.fill(
+            bottom: 160,
+            child: Image.file(
+              spriteFile,
+              fit: BoxFit.contain,
+              alignment: Alignment.bottomCenter,
+              gaplessPlayback: true,
+            ),
+          )
+        else if (image != null)
           Positioned.fill(
             bottom: 160,
             child: Image.memory(
@@ -695,9 +741,18 @@ class _TavernChatPageState extends State<TavernChatPage>
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height * 0.42,
               ),
-              child: DecoratedBox(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: current == null
+                    ? null
+                    : () => setState(() {
+                        if (_seg < segments.length - 1) _seg++;
+                      }),
+                child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.72),
+                  color: Colors.black.withValues(
+                    alpha: current != null && !current.dialogue ? 0.55 : 0.78,
+                  ),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.white24),
                 ),
@@ -707,8 +762,9 @@ class _TavernChatPageState extends State<TavernChatPage>
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (current == null || current.dialogue)
                       Text(
-                        speaker,
+                        current?.speaker.isNotEmpty == true ? current!.speaker : speaker,
                         style: context.text.titleMedium?.copyWith(
                           color: Colors.amberAccent,
                           fontWeight: FontWeight.w700,
@@ -723,8 +779,22 @@ class _TavernChatPageState extends State<TavernChatPage>
                                   lastUser.isNotEmpty ? '… $lastUser' : '…',
                                   style: const TextStyle(color: Colors.white70),
                                 )
+                              : (current != null && !streaming)
+                              ? Text(
+                                  current.text,
+                                  style: TextStyle(
+                                    color: current.dialogue
+                                        ? Colors.white
+                                        : Colors.white70,
+                                    fontSize: 16,
+                                    height: 1.55,
+                                    fontStyle: current.dialogue
+                                        ? FontStyle.normal
+                                        : FontStyle.italic,
+                                  ),
+                                )
                               : MarkdownBody(
-                                  data: text,
+                                  data: stripTavernTags(text),
                                   styleSheet: MarkdownStyleSheet.fromTheme(
                                     Theme.of(context),
                                   ).copyWith(
@@ -741,13 +811,27 @@ class _TavernChatPageState extends State<TavernChatPage>
                                 ),
                         ),
                       ),
-                      if (!streaming && lastIndex >= 0 && lastIndex == messages.length - 1) ...[
+                      if (segments.length > 1)
+                        Padding(
+                          padding: const EdgeInsets.only(top: Gap.xs),
+                          child: Text(
+                            _seg < segments.length - 1
+                                ? '${_seg + 1}/${segments.length}  แตะเพื่ออ่านต่อ ▶'
+                                : '${_seg + 1}/${segments.length}',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      if (!streaming && lastIndex >= 0 && lastIndex == messages.length - 1 && _seg >= segments.length - 1) ...[
                         const SizedBox(height: Gap.s),
                         _messageActions(lastIndex, false, true),
                       ],
                     ],
                   ),
                 ),
+              ),
               ),
             ),
           ),
@@ -1062,7 +1146,7 @@ class _TavernChatPageState extends State<TavernChatPage>
                                 ),
                                 const SizedBox(height: Gap.s),
                                 ContentTranslation(
-                                  text: message['content'] ?? '',
+                                  text: stripTavernTags(message['content'] ?? ''),
                                   machineTranslation: !user && !draft,
                                   builder: (value) => MarkdownBody(
                                     data: value,

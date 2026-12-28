@@ -142,12 +142,12 @@ class _HomePageState extends State<HomePage> {
     return ListenableBuilder(
       listenable: _domainOrder,
       builder: (context, _) => Scaffold(
-        appBar: selected == const DiscoveryDestination.all() && !widget.og
+        appBar: widget.og || selected == const DiscoveryDestination.all()
             ? null
             : _header(context, selected),
         body: Column(
           children: [
-            if (selected != const DiscoveryDestination.all())
+            if (!widget.og && selected != const DiscoveryDestination.all())
               DimensionFilter(
                 dimension: AppSettings.instance.homeDimension,
                 media: AppSettings.instance.homeMedia,

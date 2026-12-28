@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -11,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/localization.dart';
 import '../../core/models.dart';
 import '../../core/settings.dart';
+import '../../tavern/expressions.dart';
 import '../../tavern/models.dart';
 import '../../tavern/store.dart';
 import '../kit/kit.dart';
@@ -777,6 +779,8 @@ class _TavernEditorPageState extends State<TavernEditorPage> {
           label: Text(tr('头像')),
         ),
       ),
+      _ExpressionPanel(uid: widget.saved.item.uid),
+      const SizedBox(height: Gap.m),
       _field(tr('名称'), _name),
       const SizedBox(height: Gap.s),
       _field(tr('作者'), _creator),
@@ -990,4 +994,211 @@ class _TavernEditorPageState extends State<TavernEditorPage> {
       ),
     ),
   );
+}
+
+
+class _ExpressionPanel extends StatefulWidget {
+  const _ExpressionPanel({required this.uid});
+  final String uid;
+
+  @override
+  State<_ExpressionPanel> createState() => _ExpressionPanelState();
+}
+
+class _ExpressionPanelState extends State<_ExpressionPanel> {
+  static const _base = <(String, String)>[
+    ('smile', 'ยิ้ม'),
+    ('neutral', 'ไม่ยิ้ม'),
+    ('shy', 'เขิน'),
+    ('angry', 'โกรธ'),
+    ('sad', 'เศร้า'),
+    ('surprised', 'ตกใจ'),
+  ];
+  static const _more = <(String, String)>[
+    ('laugh', 'หัวเราะ'),
+    ('cry', 'ร้องไห้'),
+    ('blush', 'หน้าแดง'),
+    ('sleepy', 'ง่วง'),
+    ('jealous', 'หึง'),
+    ('love', 'หลงใหล'),
+  ];
+  Map<String, File> _files = {};
+  bool _showMore = false;
+  int _stamp = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final map = await TavernExpressions.load(widget.uid);
+    if (mounted) {
+      setState(() {
+        _files = map;
+        _stamp++;
+      });
+    }
+  }
+
+  Future<void> _pick(String tag) async {
+    final file = await FilePicker.pickFile(type: FileType.image);
+    if (file == null) return;
+    if (await file.xFile.length() > 12 * 1024 * 1024) return;
+    await TavernExpressions.put(widget.uid, tag, await file.xFile.readAsBytes());
+    await _reload();
+  }
+
+  Future<void> _custom(bool background) async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(background ? 'เพิ่มพื้นหลัง' : 'เพิ่มอารมณ์เอง'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: background ? 'ชื่อ เช่น bedroom' : 'ชื่อ เช่น wink',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('ยกเลิก'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('ตกลง'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    var tag = TavernExpressions.sanitize(name ?? '');
+    if (tag.isEmpty) return;
+    if (background && !tag.startsWith('bg_')) tag = 'bg_$tag';
+    await _pick(tag);
+  }
+
+  Widget _tile(String tag, String label) {
+    final file = _files[tag];
+    return SizedBox(
+      width: 84,
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _pick(tag),
+            onLongPress: file == null
+                ? null
+                : () async {
+                    await TavernExpressions.remove(widget.uid, tag);
+                    await _reload();
+                  },
+            child: Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                color: context.colors.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: file == null
+                      ? context.colors.outlineVariant
+                      : context.colors.primary,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: file == null
+                  ? const Icon(Icons.add_photo_alternate_outlined)
+                  : Image.file(
+                      file,
+                      key: ValueKey('$tag$_stamp'),
+                      fit: BoxFit.cover,
+                      cacheWidth: 200,
+                    ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: context.text.labelMedium),
+          Text(
+            tag,
+            style: context.text.labelSmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final presetTags = {for (final e in [..._base, ..._more]) e.$1};
+    final customs = _files.keys
+        .where((k) => !presetTags.contains(k) && !k.startsWith('bg_'))
+        .toList()
+      ..sort();
+    final backgrounds = _files.keys.where((k) => k.startsWith('bg_')).toList()
+      ..sort();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(Gap.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'รูปอารมณ์ (${_files.keys.where((k) => !k.startsWith('bg_')).length}) · พื้นหลัง (${backgrounds.length})',
+              style: context.text.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'แตะช่องเพื่อเลือกรูป · กดค้างเพื่อลบ · AI จะเลือกรูปให้ตรงกับบทพูดเอง (ใช้ได้ในโหมดนิยายภาพ)',
+              style: context.text.bodySmall,
+            ),
+            const SizedBox(height: Gap.s),
+            Wrap(
+              spacing: Gap.s,
+              runSpacing: Gap.s,
+              children: [
+                for (final e in _base) _tile(e.$1, e.$2),
+                if (_showMore)
+                  for (final e in _more) _tile(e.$1, e.$2),
+                for (final k in customs) _tile(k, 'กำหนดเอง'),
+              ],
+            ),
+            Wrap(
+              spacing: Gap.s,
+              children: [
+                TextButton(
+                  onPressed: () => setState(() => _showMore = !_showMore),
+                  child: Text(_showMore ? 'ซ่อนชุดเพิ่ม' : 'ชุดเต็ม 12 แบบ'),
+                ),
+                TextButton.icon(
+                  onPressed: () => _custom(false),
+                  icon: const Icon(Icons.add),
+                  label: const Text('อารมณ์เอง'),
+                ),
+              ],
+            ),
+            const Divider(),
+            Text('พื้นหลังฉาก', style: context.text.titleSmall),
+            const SizedBox(height: Gap.s),
+            Wrap(
+              spacing: Gap.s,
+              runSpacing: Gap.s,
+              children: [for (final k in backgrounds) _tile(k, 'ฉาก')],
+            ),
+            TextButton.icon(
+              onPressed: () => _custom(true),
+              icon: const Icon(Icons.add),
+              label: const Text('เพิ่มพื้นหลัง'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

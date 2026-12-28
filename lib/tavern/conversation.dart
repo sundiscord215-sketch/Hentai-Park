@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../core/localization.dart';
 import '../core/settings.dart';
 import 'client.dart';
+import 'expressions.dart';
 import 'models.dart';
 import 'store.dart';
 import 'worldbook_terms.dart';
@@ -300,6 +301,9 @@ class TavernConversation extends ChangeNotifier {
       await WorldbookTerms.instance.ensureLoaded(
         AppLocalizations.localeKey(AppLocalizations.instance.locale),
       );
+      promptSession.imageTags =
+          (await TavernExpressions.load(session.resourceUid)).keys.toList()
+            ..sort();
       final prompt = await buildTranslatedTavernPrompt(
         promptSession,
         books,

@@ -17,6 +17,7 @@ import 'hub_style.dart';
 import 'section_tabs.dart';
 import 'standalone_page.dart';
 import 'taimanin_page.dart';
+import '../tavern/tavern_hub_page.dart';
 
 class HubGroup {
   const HubGroup(
@@ -268,6 +269,14 @@ class _HubHomeState extends State<HubHome> {
                     if (section == Section.nsfw)
                       HubCard(
                         index: groups.length + 1,
+                        icon: Icons.forum_outlined,
+                        title: 'Tavern',
+                        onTap: () =>
+                            Nav.push(context, const TavernHubPage()),
+                      ),
+                    if (section == Section.nsfw)
+                      HubCard(
+                        index: groups.length + 2,
                         icon: Icons.auto_stories_outlined,
                         title: 'Taimanin',
                         onTap: () =>

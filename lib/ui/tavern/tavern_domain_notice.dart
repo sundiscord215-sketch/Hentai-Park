@@ -9,7 +9,6 @@ import 'tavern_editor_page.dart';
 import 'tavern_import_action.dart';
 import 'tavern_library_page.dart';
 import 'tavern_settings_page.dart';
-import 'tavern_web_page.dart';
 
 class TavernDomainNotice extends StatelessWidget {
   const TavernDomainNotice({super.key});
@@ -27,11 +26,6 @@ class TavernDomainNotice extends StatelessWidget {
               onPressed: () => Nav.push(context, const TavernAiDraftPage()),
               icon: const Icon(Icons.auto_awesome_outlined),
               label: Text(tr('AI 创作')),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => Nav.push(context, const TavernWebListPage()),
-              icon: const Icon(Icons.public_rounded),
-              label: const Text('เว็บนิยาย AI'),
             ),
             OutlinedButton.icon(
               onPressed: () => chooseAndImportTavern(context),

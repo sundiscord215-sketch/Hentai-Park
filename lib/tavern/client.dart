@@ -409,6 +409,7 @@ TavernPrompt _buildTavernPrompt(
     world(false),
     config.effectiveSystemPrompt.trim(),
     _tavernDirectReplyInstruction,
+    _tavernFormatInstruction(session.imageTags),
   ].where((s) => s.isNotEmpty).join('\n\n');
   final tail = <Map<String, String>>[
     if (post.isNotEmpty)
@@ -447,4 +448,11 @@ TavernPrompt _buildTavernPrompt(
     matchedEntries: entries.length,
     trimmedHistory: selected.length < session.messages.length,
   );
+}
+
+String _tavernFormatInstruction(List<String> imageTags) {
+  final base =
+      'Format the reply in short paragraphs: narration inside *asterisks*, spoken lines inside "double quotes". If more than one character speaks, start each of their lines with "Name:".';
+  if (imageTags.isEmpty) return base;
+  return '$base Available character images: ${imageTags.join(', ')}. After a paragraph you may add [img: tag] (one tag from this list, exactly as written) to show the image that best fits the expression or scene. Never invent tags.';
 }

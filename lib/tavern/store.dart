@@ -74,6 +74,9 @@ class TavernSession {
   String inputDraft;
   String? parentId;
   Map<String, String>? pendingReply;
+
+  /// 本轮可用的角色图片标签（不持久化，仅用于构建提示词）。
+  List<String> imageTags = const [];
   final Map<String, List<Map<String, String>>> alternatives;
 
   Map<String, dynamic> toJson() => {
