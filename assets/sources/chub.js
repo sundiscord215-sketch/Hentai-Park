@@ -34,14 +34,33 @@
       tavernKind: kind,
     };
   }
-  async function page(source, kind, keyword, number, sort) {
+  const SORTS = new Set(['default', 'timeline', 'trending', 'ai_rating', 'download_count', 'msgs_chat', 'chats_user', 'msgs_user', 'created_at', 'star_count', 'rating', 'n_tokens', 'last_activity_at', 'random', 'newcomer', 'name']);
+  const TAGS = ['NSFW', 'Female', 'Male', 'OC', 'Roleplay', 'Romance', 'Human', 'Dominant', 'Submissive', 'Incest', 'Rape', 'Fantasy', 'Anime', 'Furry', 'Non-Human', 'Monster Girl', 'Scenario', 'Smut', 'Cute', 'Love', 'Malepov', 'Femboy', 'Futa', 'Milf', 'Mommy', 'Huge Breasts', 'Big Butt', 'Size Difference', 'Slowburn', 'Drama', 'Comedy', 'Adventure', 'Isekai', 'Maid', 'Yandere', 'Tsundere', 'Femdom', 'Ntr', 'Cheating', 'Harem', 'Sci-fi', 'Horror', 'Game', 'Movies & TV'];
+  const tagChoices = TAGS.map(t => ({value: t, label: t}));
+  const tagList = v => (Array.isArray(v) ? v : v ? [v] : []).map(x => String(x).slice(0, 60)).filter(x => TAGS.includes(x)).slice(0, 12);
+  const SORT_VALUES = [
+    {value: 'default', label: 'User Default'}, {value: 'timeline', label: 'Timeline'}, {value: 'trending', label: 'Trending'},
+    {value: 'ai_rating', label: 'AI Rating'}, {value: 'download_count', label: 'Popularity'},
+    {value: 'msgs_chat', label: 'Messages per Chat'}, {value: 'chats_user', label: 'Chats per User'}, {value: 'msgs_user', label: 'Messages per User'},
+    {value: 'created_at', label: 'Newest'}, {value: 'star_count', label: 'Stars'}, {value: 'rating', label: 'Rating'},
+    {value: 'last_activity_at', label: 'Recent activity'}, {value: 'random', label: 'Random'},
+  ];
+  const FILTERS = [
+    {key: 'sort', label: '排序', default: 'default', values: SORT_VALUES},
+    {key: 'include', label: 'Include tags', type: 'multi', values: tagChoices},
+    {key: 'exclude', label: 'Exclude tags', type: 'multi', values: tagChoices},
+  ];
+  async function page(source, kind, keyword, number, sort, include, exclude) {
     if (!kinds.has(kind) || !Number.isInteger(number) || number < 1 || number > 1000) throw Park.error('CONFIG', '访问受限');
     const url = new URL('/search', GATEWAY);
     for (const [key, value] of Object.entries({
       search: String(keyword || '').slice(0, 200), namespace: kind === 'lorebook' ? 'lorebooks' : 'characters',
-      first: '24', page: String(number), sort: sort === 'created_at' ? 'created_at' : 'default',
+      first: '24', page: String(number), sort: SORTS.has(sort) ? sort : 'default',
       asc: 'false', nsfw: 'true', nsfl: 'false', nsfw_only: 'false', include_forks: 'true', count: 'true',
     })) url.searchParams.set(key, value);
+    const inc = tagList(include), exc = tagList(exclude);
+    if (inc.length) url.searchParams.set('topics', inc.join(','));
+    if (exc.length) url.searchParams.set('excludetopics', exc.join(','));
     const payload = await source.http.json(url.href);
     const data = payload && payload.data;
     if (!data || !Array.isArray(data.nodes)) throw Park.error('PARSE', '站点返回了无效结果');
@@ -83,26 +102,27 @@
       ru: {'角色卡与世界书': 'Карточки и книги мира', '角色卡': 'Карточки', '世界书': 'Книги мира', '类型': 'Тип', '排序': 'Сортировка', '全部': 'Все', '热门': 'Популярное', '最新': 'Новое'},
       ar: {'角色卡与世界书': 'بطاقات الشخصيات وكتب العالم', '角色卡': 'بطاقات الشخصيات', '世界书': 'كتب العالم', '类型': 'النوع', '排序': 'الترتيب', '全部': 'الكل', '热门': 'الشائع', '最新': 'الأحدث'},
     },
-    key: 'chub', name: 'Chub AI', version: '0.0.4', minAppVersion: '0.14.0',
+    key: 'chub', name: 'Chub AI', version: '0.0.5', minAppVersion: '0.14.0',
     type: 'tavern', category: 'tavern', color: '#9B5B78',
     description: '角色卡与世界书', homepage: SITE, domains: ['chub.ai', 'charhub.io'],
     network: {vpnHint: true},
     defaultFeed: 'characters',
-    feeds: [{key: 'characters', label: '角色卡'}, {key: 'lorebooks', label: '世界书'}],
+    feeds: [{key: 'characters', label: '角色卡', options: FILTERS}, {key: 'lorebooks', label: '世界书', options: FILTERS}],
     searchFilters: [
       {key: 'kind', label: '类型', default: 'all', values: [{value: 'all', label: '全部'}, {value: 'character', label: '角色卡'}, {value: 'lorebook', label: '世界书'}]},
-      {key: 'sort', label: '排序', default: 'default', values: [{value: 'default', label: '热门'}, {value: 'created_at', label: '最新'}]},
+      ...FILTERS,
     ],
-    async feed(key, {page: number = 1} = {}) {
-      return page(this, key === 'lorebooks' ? 'lorebook' : 'character', '', number, 'default');
+    async feed(key, {page: number = 1, options = {}} = {}) {
+      const o = options || {};
+      return page(this, key === 'lorebooks' ? 'lorebook' : 'character', '', number, o.sort, o.include, o.exclude);
     },
     async search({keyword = '', page: number = 1, filters = {}} = {}) {
       if (filters.kind === 'character' || filters.kind === 'lorebook') {
-        return page(this, filters.kind, keyword, number, filters.sort);
+        return page(this, filters.kind, keyword, number, filters.sort, filters.include, filters.exclude);
       }
       const [characters, books] = await Promise.all([
-        page(this, 'character', keyword, number, filters.sort),
-        page(this, 'lorebook', keyword, number, filters.sort),
+        page(this, 'character', keyword, number, filters.sort, filters.include, filters.exclude),
+        page(this, 'lorebook', keyword, number, filters.sort, filters.include, filters.exclude),
       ]);
       const items = [];
       for (let i = 0; i < Math.max(characters.items.length, books.items.length); i++) {
