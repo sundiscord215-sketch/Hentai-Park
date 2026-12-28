@@ -194,6 +194,7 @@ class _HubHomeState extends State<HubHome> {
         if (g.section == section) g,
     ];
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       key: PageStorageKey('hub-${section.name}'),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       children: [

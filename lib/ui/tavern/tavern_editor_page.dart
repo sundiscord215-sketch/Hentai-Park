@@ -759,6 +759,7 @@ class _TavernEditorPageState extends State<TavernEditorPage> {
   }
 
   Widget _characterBody() => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
     padding: const EdgeInsets.fromLTRB(Gap.page, Gap.l, Gap.page, Gap.xxl),
     children: [
       if (_portrait != null || widget.saved.format == 'png')
@@ -1022,7 +1023,8 @@ class _ExpressionPanelState extends State<_ExpressionPanel> {
     ('jealous', 'หึง'),
     ('love', 'หลงใหล'),
   ];
-  Map<String, File> _files = {};
+  Map<String, File> _all = {};
+  String _char = '';
   bool _showMore = false;
   int _stamp = 0;
 
@@ -1036,17 +1038,57 @@ class _ExpressionPanelState extends State<_ExpressionPanel> {
     final map = await TavernExpressions.load(widget.uid);
     if (mounted) {
       setState(() {
-        _files = map;
+        _all = map;
         _stamp++;
       });
     }
   }
 
+  Map<String, File> get _files => TavernExpressions.forCharacter(_all, _char);
+
+  Future<void> _addCharacter() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('เพิ่มตัวละคร'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'ชื่อตามที่ AI เรียก เช่น Yefari'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('ยกเลิก'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('ตกลง'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final clean = TavernExpressions.sanitize(name ?? '');
+    if (clean.isEmpty) return;
+    setState(() {
+      _extra.add(clean);
+      _char = clean;
+    });
+  }
+
+  final Set<String> _extra = {};
+
   Future<void> _pick(String tag) async {
     final file = await FilePicker.pickFile(type: FileType.image);
     if (file == null) return;
     if (await file.xFile.length() > 12 * 1024 * 1024) return;
-    await TavernExpressions.put(widget.uid, tag, await file.xFile.readAsBytes());
+    await TavernExpressions.put(
+      widget.uid,
+      TavernExpressions.key(_char, tag),
+      await file.xFile.readAsBytes(),
+    );
     await _reload();
   }
 
@@ -1094,7 +1136,10 @@ class _ExpressionPanelState extends State<_ExpressionPanel> {
             onLongPress: file == null
                 ? null
                 : () async {
-                    await TavernExpressions.remove(widget.uid, tag);
+                    await TavernExpressions.remove(
+                      widget.uid,
+                      TavernExpressions.key(_char, tag),
+                    );
                     await _reload();
                   },
             child: Container(
@@ -1136,12 +1181,16 @@ class _ExpressionPanelState extends State<_ExpressionPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final names = {...TavernExpressions.characters(_all), ..._extra}.toList()
+      ..sort();
     final presetTags = {for (final e in [..._base, ..._more]) e.$1};
     final customs = _files.keys
         .where((k) => !presetTags.contains(k) && !k.startsWith('bg_'))
         .toList()
       ..sort();
-    final backgrounds = _files.keys.where((k) => k.startsWith('bg_')).toList()
+    final backgrounds = _all.keys
+        .where((k) => !k.contains('~') && k.startsWith('bg_'))
+        .toList()
       ..sort();
     return Card(
       child: Padding(
@@ -1149,6 +1198,36 @@ class _ExpressionPanelState extends State<_ExpressionPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: Gap.s),
+                    child: ChoiceChip(
+                      label: const Text('ตัวหลัก'),
+                      selected: _char.isEmpty,
+                      onSelected: (_) => setState(() => _char = ''),
+                    ),
+                  ),
+                  for (final n in names)
+                    Padding(
+                      padding: const EdgeInsets.only(right: Gap.s),
+                      child: ChoiceChip(
+                        label: Text(n),
+                        selected: _char == n,
+                        onSelected: (_) => setState(() => _char = n),
+                      ),
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.person_add_alt_1, size: 18),
+                    label: const Text('ตัวละคร'),
+                    onPressed: _addCharacter,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: Gap.s),
             Text(
               'รูปอารมณ์ (${_files.keys.where((k) => !k.startsWith('bg_')).length}) · พื้นหลัง (${backgrounds.length})',
               style: context.text.titleSmall,
@@ -1183,6 +1262,7 @@ class _ExpressionPanelState extends State<_ExpressionPanel> {
                 ),
               ],
             ),
+            if (_char.isEmpty) ...[
             const Divider(),
             Text('พื้นหลังฉาก', style: context.text.titleSmall),
             const SizedBox(height: Gap.s),
@@ -1196,6 +1276,7 @@ class _ExpressionPanelState extends State<_ExpressionPanel> {
               icon: const Icon(Icons.add),
               label: const Text('เพิ่มพื้นหลัง'),
             ),
+            ],
           ],
         ),
       ),

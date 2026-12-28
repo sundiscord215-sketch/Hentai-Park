@@ -671,17 +671,26 @@ class _TavernChatPageState extends State<TavernChatPage>
     }
     if (_seg >= segments.length) _seg = segments.isEmpty ? 0 : segments.length - 1;
     final current = segments.isEmpty ? null : segments[_seg];
-    String? tagOf(bool bg) {
+    ({String tag, String speaker})? tagOf(bool bg) {
       for (var i = _seg; i >= 0 && i < segments.length; i--) {
         final t = segments[i].image;
         if (t == null) continue;
-        final isBg = t.startsWith('bg_');
-        if (isBg == bg) return t;
+        if (t.startsWith('bg_') == bg) {
+          return (tag: t, speaker: segments[i].speaker);
+        }
       }
       return null;
     }
-    final spriteFile = _expr[TavernExpressions.sanitize(tagOf(false) ?? '')];
-    final bgFile = _expr[TavernExpressions.sanitize(tagOf(true) ?? '')];
+    File? lookup(({String tag, String speaker})? hit) {
+      if (hit == null) return null;
+      final tag = TavernExpressions.sanitize(hit.tag);
+      final own = hit.speaker.isEmpty
+          ? <String, File>{}
+          : TavernExpressions.forCharacter(_expr, hit.speaker);
+      return own[tag] ?? TavernExpressions.forCharacter(_expr, '')[tag];
+    }
+    final spriteFile = lookup(tagOf(false));
+    final bgFile = lookup(tagOf(true));
     final lastUser = messages.isNotEmpty && messages.last['role'] == 'user'
         ? messages.last['content'] ?? ''
         : '';

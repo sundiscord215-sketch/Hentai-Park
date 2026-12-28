@@ -301,9 +301,9 @@ class TavernConversation extends ChangeNotifier {
       await WorldbookTerms.instance.ensureLoaded(
         AppLocalizations.localeKey(AppLocalizations.instance.locale),
       );
-      promptSession.imageTags =
-          (await TavernExpressions.load(session.resourceUid)).keys.toList()
-            ..sort();
+      promptSession.imageTags = TavernExpressions.describe(
+        await TavernExpressions.load(session.resourceUid),
+      );
       final prompt = await buildTranslatedTavernPrompt(
         promptSession,
         books,

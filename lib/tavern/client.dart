@@ -450,9 +450,9 @@ TavernPrompt _buildTavernPrompt(
   );
 }
 
-String _tavernFormatInstruction(List<String> imageTags) {
+String _tavernFormatInstruction(String imageTags) {
   final base =
       'Format the reply in short paragraphs: narration inside *asterisks*, spoken lines inside "double quotes". If more than one character speaks, start each of their lines with "Name:".';
-  if (imageTags.isEmpty) return base;
-  return '$base Available character images: ${imageTags.join(', ')}. After a paragraph you may add [img: tag] (one tag from this list, exactly as written) to show the image that best fits the expression or scene. Never invent tags.';
+  if (imageTags.trim().isEmpty) return base;
+  return '$base Available character images (per character; background tags start with bg_): $imageTags. After a paragraph you may add [img: tag] (one tag from the list of the speaking character, exactly as written) to show the image that best fits the expression or scene. Never invent tags.';
 }
