@@ -81,6 +81,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && (videoFullscreen || readerImmersive)) hideVideoSystemBars()
+        if (hasFocus && clipboardPending) readClipboardDownload()
     }
 
     @Suppress("DEPRECATION")
@@ -342,9 +343,7 @@ class MainActivity : FlutterFragmentActivity() {
         handleShare(intent)
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || !clipboardPending) return
+    private fun readClipboardDownload() {
         clipboardPending = false
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
