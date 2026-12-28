@@ -11,7 +11,7 @@ import '../core/settings.dart';
 import '../engine/platform_bridge.dart';
 import '../library/backup.dart';
 import '../library/shared_import.dart';
-import '../library/telegram_link.dart';
+import 'library/telegram_link_action.dart';
 import '../library/updater.dart';
 import '../subscriptions/updater.dart';
 import 'discovery_navigation.dart';
@@ -90,6 +90,9 @@ class _ShellState extends State<Shell> {
     _shares = PlatformBridge.sharedFiles.listen(_onShared);
     _sharedText = PlatformBridge.sharedText.listen(_onSharedText);
     unawaited(PlatformBridge.markShareReady());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(offerClipboardTelegramLink(context));
+    });
     PlatformBridge.takeLaunchPayload().then((p) {
       if (p != null) _onNotificationTap(p);
     });
@@ -105,23 +108,8 @@ class _ShellState extends State<Shell> {
   StreamSubscription<String>? _sharedText;
 
   Future<void> _onSharedText(String text) async {
-    final link = parseTelegramPostLink(text);
-    if (link == null) {
-      if (mounted) context.toast('ลิงก์นี้ยังไม่รองรับ (รองรับลิงก์โพสต์ t.me)');
-      return;
-    }
-    if (mounted) context.toast('กำลังโหลดโพสต์ ${link.message}…');
-    try {
-      final n = await downloadTelegramPost(link.target, link.message);
-      if (!mounted) return;
-      context.toast(
-        n > 0
-            ? 'บันทึก $n ไฟล์ในหน้าดาวน์โหลดแล้ว'
-            : 'ไม่พบโพสต์หรือไม่มีวิดีโอ/รูป (ต้องล็อกอิน Telegram ในแอปและเข้าถึงช่องได้)',
-      );
-    } catch (e) {
-      if (mounted) context.toast('โหลดไม่สำเร็จ: ${e is Object ? e.toString().split('\n').first : ''}');
-    }
+    if (!mounted) return;
+    await downloadTelegramLinkUi(context, text);
   }
 
   Future<void> _onShared(List<({String path, String name, String mime})> files) async {
@@ -159,6 +147,7 @@ class _ShellState extends State<Shell> {
     BackupService.instance.autoBackupIfDue();
     LibraryUpdater.instance.autoUpdateIfDue();
     unawaited(SubscriptionUpdater.instance.run());
+    unawaited(offerClipboardTelegramLink(context));
   }
 
   bool get _updatesVisible =>

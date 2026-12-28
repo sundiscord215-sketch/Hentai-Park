@@ -30,6 +30,7 @@ import '../widgets/common.dart';
 import '../widgets/content_scope_selector.dart';
 import '../widgets/content_translation.dart';
 import '../widgets/cover_tile.dart';
+import 'telegram_link_action.dart';
 import '../widgets/file_drop_region.dart';
 import '../widgets/platform_share.dart';
 import 'category_manage_page.dart';
@@ -449,6 +450,11 @@ class DownloadsPageState extends State<DownloadsPage> {
     title: _searching ? null : tr('下载'),
     actions: [
       const TranslationControls(),
+      IconButton(
+        tooltip: 'วางลิงก์ t.me เพื่อดาวน์โหลด',
+        icon: const Icon(Icons.content_paste_go_rounded),
+        onPressed: () => pasteTelegramLink(context),
+      ),
       _pauseResumeActions(),
       IconButton(
         tooltip: _searching ? tr('关闭搜索') : tr('搜索'),

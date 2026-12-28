@@ -38,6 +38,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var interceptVolume = false
     private var launchPayload: String? = null
     private var shareReady = false
+    private var clipboardPending = false
     private val pendingShare = mutableListOf<Map<String, String>>()
     private var videoBrightness: Float? = null
     private var videoFullscreen = false
@@ -341,10 +342,28 @@ class MainActivity : FlutterFragmentActivity() {
         handleShare(intent)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || !clipboardPending) return
+        clipboardPending = false
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        if (!text.isNullOrBlank()) {
+            deliverShare(listOf(mapOf("text" to text)))
+            // Back to the previous app (e.g. Telegram); the download continues in the background.
+            window.decorView.postDelayed({ moveTaskToBack(true) }, 900)
+        }
+    }
+
     /** Files shared to the app (ACTION_SEND / SEND_MULTIPLE) are copied into the cache, then handed to Dart. */
     private fun handleShare(intent: Intent?) {
         if (intent == null) return
         val action = intent.action
+        if (action == ACTION_CLIPBOARD) {
+            clipboardPending = true
+            intent.action = null
+            return
+        }
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
         val uris = ArrayList<android.net.Uri>()
         @Suppress("DEPRECATION")
@@ -525,6 +544,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         const val EXTRA_PAYLOAD = "park_payload"
+        const val ACTION_CLIPBOARD = "com.hentaipark.hentai_park.CLIPBOARD_DOWNLOAD"
         private const val REQUEST_NOTIFICATION_PERMISSION = 7001
     }
 }
