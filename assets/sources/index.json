@@ -85,7 +85,7 @@
     {
       "key": "nhentai",
       "name": "nhentai",
-      "version": "0.0.15",
+      "version": "0.0.16",
       "type": "comic",
       "category": "doujin",
       "file": "nhentai.js",
@@ -185,7 +185,7 @@
     {
       "key": "doujinlc",
       "name": "Doujin-LC",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "comic",
       "category": "doujin",
       "file": "doujinlc.js",
@@ -195,7 +195,7 @@
     {
       "key": "mikudoujin",
       "name": "Miku-Doujin",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "comic",
       "category": "doujin",
       "file": "mikudoujin.js",
@@ -205,7 +205,7 @@
     {
       "key": "nekohentai",
       "name": "Neko Hentai",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "type": "comic",
       "category": "doujin",
       "file": "nekohentai.js",

@@ -5,7 +5,7 @@
  * The website is behind Cloudflare but the API currently is not; images come from i*.nhentai.net.
  */
 (function () {
-const TAGS = ['ahegao','anal','big breasts','blowjob','bondage','cheating','creampie','dark skin','double penetration','femdom','full color','futanari','glasses','group','harem','incest','lolicon','milf','mind control','nakadashi','netorare','paizuri','schoolgirl uniform','sole female','sole male','stockings','shotacon','tentacles','ntr','yaoi','yuri','uncensored','lactation','maid','nurse','sister','mother','pregnant','rape','sleeping','x ray','twintails','tomgirl','swimsuit','stomach deformation','big ass','big penis','catgirl','elf','monster girl','bbw','gyaru','kemonomimi','crossdressing','multi work series'];
+const TAGS = ['ahegao','anal','big breasts','blowjob','bondage','cheating','creampie','dark skin','double penetration','femdom','full color','futanari','glasses','group','harem','incest','milf','mind control','nakadashi','netorare','paizuri','schoolgirl uniform','sole female','sole male','stockings','tentacles','ntr','yaoi','yuri','uncensored','lactation','maid','nurse','sister','mother','pregnant','rape','sleeping','x ray','twintails','tomgirl','swimsuit','stomach deformation','big ass','big penis','catgirl','elf','monster girl','bbw','gyaru','kemonomimi','crossdressing','multi work series'];
 const tagClauses = (f) => (Array.isArray(f && f.tags) ? f.tags : f && f.tags ? [f.tags] : []).filter((t) => TAGS.includes(t)).map((t) => `tag:"${t}"`);
 const TAGFILTER = { key: 'tags', label: 'Tags (multi-select)', type: 'multi', values: TAGS.map((t) => ({ value: t, label: t })) };
 const browseFilters = [
@@ -57,7 +57,7 @@ Park.register({
   },
   key: 'nhentai',
   name: 'nhentai',
-  version: '0.0.15', minAppVersion: '0.10.5',
+  version: '0.0.16', minAppVersion: '0.10.5',
   type: 'comic',
   category: 'doujin',
   color: '#ED2553',

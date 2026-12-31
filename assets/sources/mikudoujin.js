@@ -1,11 +1,12 @@
 /* Miku-Doujin (miku-doujin.com) — Thai-translated doujin, same codebase family as neko-hentai.
  * Confirmed on the live site: list cards (.inz-col), /?page=N paging, detail page episode links /<slug>/ep-N/,
  * reader images (img.page-img under .manga-content, src, /uploads/).
+ * Older single-episode works (roughly list page 135 onward) have no usable /ep-1/: images are on /<slug>/ (.manga-content img).
  * NOT confirmed: search (/search/?keyword=...; a test keyword returned no cards, and page 2 of search is unknown),
  * and the detail title selector (falls back to og:title / <title>). */
 (function () {
   const ORIGIN = 'https://miku-doujin.com';
-  const ID = /^[a-z0-9]{3,12}$/;
+  const ID = /^[a-z0-9_-]{3,80}$/; // about one work in ten has a hyphen in its slug, and a few are full words
   const EP = /^ep-\d{1,5}$/;
   const text = (node) => Park.html.text(node).replace(/\s+/g, ' ').trim();
   const missing = () => Park.error('NOT_FOUND', 'ไม่พบเนื้อหา');
@@ -27,19 +28,19 @@
     'นมเล็ก', 'นมใหญ่', 'นักเรียน', 'บังคับ', 'ปีศาจ นางฟ้า แวมไพร์', 'ผี-ซอมบี้', 'พยาบาล', 'พี่สาว น้องสาว', 'ฟุตะนาริ', 'ภาพสี', 'มิโกะ',
     'ลักหลับ', 'สลับร่าง ชาย หญิง', 'สะกดจิต', 'สาวกีฬา', 'สาวดุ้น', 'สาวผิวแทน', 'สาวมอนสเตอร์', 'สาวหูสัตว์', 'สาวออฟฟิศ', 'สาวเกล',
     'สาวแว่น', 'หนวด-สัตว์', 'หยุดเวลา', 'อาจารย์', 'ฮาร์ดคอร์', 'ฮาเร็ม', 'เมด สาวใช้ สาวคาเฟ่', 'เอลฟ์', 'แฟนตาซี', 'โซ', 'โดนรุม',
-    'โรแมนติก', 'โล', 'ไอดอล'];
+    'โรแมนติก', 'ไอดอล'];
   const FILTERS = [{ key: 'genre', label: 'แท็ก (เลือกได้หลายอัน)', type: 'multi', values: GENRES.map((g) => ({ value: g, label: g })) }];
   const PER = 12;
   const MAXPAGES = 40;
   const cache = new Map();
 
   Park.register({
-    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.1.0', minAppVersion: '0.9.2',
+    key: 'mikudoujin', name: 'Miku-Doujin', version: '0.1.1', minAppVersion: '0.9.2',
     type: 'comic', category: 'doujin', color: '#14B8A6',
     description: 'โดจินแปลไทย (miku-doujin.com)',
     homepage: ORIGIN, language: 'th',
     domains: ['miku-doujin.com'],
-    linkPatterns: ['https?://(?:www\\.)?miku-doujin\\.com/([a-z0-9]{3,12})/?'],
+    linkPatterns: ['https?://(?:www\\.)?miku-doujin\\.com/([a-z0-9_-]{3,80})/?'],
     imageHeaders: { Referer: ORIGIN + '/' },
     network: { mode: 'browser', origin: 'https://miku-doujin.com', vpnHint: true },
     imageNetwork: { mode: 'browser', origin: 'https://miku-doujin.com', domains: ['miku-doujin.com'] },
@@ -182,11 +183,18 @@
       const id = idOf(workId);
       const ep = String(chapterId || '');
       if (!EP.test(ep)) throw missing();
-      const doc = await this.page(`/${id}/${ep}/`);
-      const urls = [];
-      for (const img of doc.querySelectorAll('.manga-content img.page-img, img.page-img')) {
-        const url = absolute(img.getAttribute('data-src') || img.getAttribute('src'));
-        if (url && !urls.includes(url)) urls.push(url);
+      const collect = (doc, selector) => {
+        const urls = [];
+        for (const img of doc.querySelectorAll(selector)) {
+          const url = absolute(img.getAttribute('data-src') || img.getAttribute('src'));
+          if (url && !urls.includes(url)) urls.push(url);
+        }
+        return urls;
+      };
+      let urls = collect(await this.page(`/${id}/${ep}/`), 'img.page-img');
+      // Older single-episode works answer /ep-1/ with an empty reader; their pages sit on the work page itself.
+      if (!urls.length && ep === 'ep-1') {
+        urls = collect(await this.page(`/${id}/`), '.manga-content img').filter((u) => /\/uploads\//.test(u) && !/\/uploads\/thumbnail\//.test(u));
       }
       if (!urls.length) throw bad();
       return { pages: urls.map((url) => ({ url, headers: { Referer: ORIGIN + '/' } })) };
